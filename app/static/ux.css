@@ -332,6 +332,7 @@ body { font-size: 1rem; padding-top: var(--nav-h, 66px) !important; }
 .cp-site { display: inline-block; border: 1px solid var(--border-input); border-radius: 999px; padding: 0.1rem 0.6rem; margin: 0.15rem 0.2rem 0 0; color: var(--text-primary); }
 .cp-site small { color: var(--text-muted); }
 .cp-list { max-height: 520px; overflow: auto; border-top: 1px solid var(--border-color); }
+.cp-list.cp-common { max-height: none; overflow: visible; }   /* the 5 common options always show in full */
 .cp-item { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.8rem; padding: 0.7rem 0.4rem; border-bottom: 1px solid var(--border-color); align-items: start; }
 .cp-item.rec { border-left: 3px solid var(--focus-color); padding-left: 0.6rem; background: rgba(249, 115, 22, 0.05); }
 .cp-item.avoid:not(.on) { opacity: 0.75; }
@@ -482,3 +483,20 @@ body.has-warn .t-shell { height: calc(100vh - var(--nav-h, 66px) - var(--warn-h,
 .ui-row .ui-lbl { flex: 1; min-width: 0; font-weight: 600; }
 .ui-row .form-control-color { width: 3rem; height: 2.4rem; padding: .2rem; flex: none; }
 .ui-row .ui-hex { width: 6.6rem; flex: none; font-family: ui-monospace, Consolas, monospace; text-transform: uppercase; }
+
+/* Schedule boxes on the task forms: Time, Days and Repeat side by side (wrapping only on narrow screens). */
+.sched-box { display: flex; flex-wrap: wrap; gap: 0.6rem 0.75rem; align-items: flex-start; margin-top: 0.5rem; }
+.sched-box[hidden] { display: none; }
+.sched-part .form-label { margin-bottom: 0.25rem; font-size: 0.9rem; }
+.sched-time { width: 4.6rem; height: 2rem; padding: 0.2rem 0.5rem; font-variant-numeric: tabular-nums; }
+.sched-days, .sched-freq { display: flex; gap: 0.2rem; }
+.sched-day, .sched-chip { position: relative; margin: 0; cursor: pointer; }
+.sched-day input, .sched-chip input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.sched-day span, .sched-chip span { display: inline-flex; align-items: center; justify-content: center; height: 2rem;
+  border: 1px solid var(--border-input); border-radius: 6px; user-select: none; font-size: 0.85rem; }
+.sched-day span { width: 1.75rem; }
+.sched-chip span { padding: 0 0.45rem; }
+.sched-day input:checked + span, .sched-chip input:checked + span { background: var(--focus-color); border-color: var(--focus-color); color: #fff; }
+.sched-day input:focus-visible + span, .sched-chip input:focus-visible + span { outline: 2px solid var(--focus-color); outline-offset: 2px; }
+.sched-day input:disabled + span { opacity: 0.45; cursor: default; }
+.sched-custom span { opacity: 0.8; }

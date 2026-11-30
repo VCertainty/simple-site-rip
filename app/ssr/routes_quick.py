@@ -3,6 +3,7 @@
 """Web routes for Quick Download (one URL, no task).
 """
 import datetime as dt
+import json
 import os
 import re
 import subprocess
@@ -23,6 +24,24 @@ QUICK_LOG = os.path.join(QUICK_DIR, "log.txt")
 _quick = {"proc": None}
 
 
+# Chapters of a series (gallery-dl gives them "manga" and a numeric "chapter") are saved as loose pages in one
+# folder per series, named "Bleach Chapter 1 Page 1.jpg", so every chapter sorts in order in the same folder.
+# Anything else (single galleries, posts) keeps gallery-dl's usual folder and file names: a condition that
+# doesn't match falls back to the site's own format. Missing fields count as empty inside these conditions.
+_CHAPTER_CONDITION = "manga and chapter.__class__ in (int, float)"
+QUICK_NAMING = {
+    "directory": {_CHAPTER_CONDITION: ["{category}", "{manga}"]},
+    "filename": {_CHAPTER_CONDITION: "{manga} Chapter {chapter}{chapter_minor:?//} Page {page}.{extension}"},
+}
+
+
+def _quick_command(url: str) -> list:
+    """The gallery-dl command line for one Quick Download (run from QUICK_DIR, so the archive lives there)."""
+    naming = [arg for key, value in QUICK_NAMING.items() for arg in ("-o", f"{key}={json.dumps(value)}")]
+    return [sys.executable, "-m", "gallery_dl", "--config", CONFIG_FILE, "--destination", DOWNLOADS_ROOT,
+            "--download-archive", "archive.sqlite", *naming, url]
+
+
 def _quick_running() -> bool:
     """True while a Quick Download is still running."""
     return _quick["proc"] is not None and _quick["proc"].poll() is None
@@ -40,7 +59,7 @@ def quick_download():
         else:
             os.makedirs(QUICK_DIR, exist_ok=True)
             ensure_data_dirs(ensure_downloads=True)
-            cmd = [sys.executable, "-m", "gallery_dl", "--config", CONFIG_FILE, "--destination", DOWNLOADS_ROOT, url]
+            cmd = _quick_command(url)
             logf = open(QUICK_LOG, "a", encoding="utf-8")
             logf.write(f"\n==== {dt.datetime.now():%Y-%m-%d %H:%M:%S} {url} ====\n")
             logf.flush()

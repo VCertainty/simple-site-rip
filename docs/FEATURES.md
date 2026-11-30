@@ -26,13 +26,17 @@ The **? Tips** switch in the top bar turns those tips on and off.
 | Download folder | Where this task saves; empty = the default `downloads` folder | `E:/Downloads/Art` |
 | When finished, move to | After each run, galleries finished in that run (the `.cbz`/`.zip` or the folder) move here. Chapters of a series keep their `<site>/<series>/` folders; single galleries go into the top folder | `E:/Comics` |
 | Split into tasks | Shares a big list over N tasks that run side by side (new tasks only) | `8` |
-| Schedule | *Run once / on demand* or *Recurring (cron)* | `0 3 * * *` = every night at 03:00 |
+| Schedule | *Run once / on demand* or *Recurring*: a 24-hour time, day boxes (M T W T F S S) and Daily / Weekly / Monthly. Monthly runs on the first ticked weekday of each month. *Custom* takes a cron schedule | `15:00`, tick S, Monthly = the first Sunday of each month at 3 pm |
 | Cookies | A `cookies.txt` for sites that need you logged in | |
 | OAuth site | For sites that use OAuth sign-in (see Config → OAuth) | `DeviantArt` |
-| gallery-dl options | Tick boxes that add common options to the command | |
+| gallery-dl options | Tick boxes that add options to the command. Hidden unless turned on in Config → Task Scheduler | |
 | Command | The exact gallery-dl command the task runs (editable) | `gallery-dl --download-archive archive.sqlite --cbz --input-file urls.txt` |
-| Common options | 15 ready-made options; *Recommended* ones suit the sites in your URLs, *Not useful here* ones don't | |
+| Common options | 5 ready-made options, always shown: .cbz, newest 25, oldest 25, .zip, 6 MB/s limit. 11 more under *Advanced options*. *Recommended* ones suit the sites in your URLs, *Not useful here* ones don't | |
 
+- **Newest / oldest 25:** gallery-dl lists a series' chapters oldest first. *Oldest 25* takes chapters 1-25
+  in that order (`--chapter-range 1-25`); *Newest 25* turns the list round first (`-o chapter-reverse=true`).
+  On profiles and feeds, which list newest first, *Newest 25* takes the 25 newest posts (`--post-range 1-25`).
+- New tasks start with `--download-archive archive.sqlite`, so later runs skip what was already downloaded.
 - **Duplicate check:** when you save a task, you're told if any of its URLs are already in another task.
 - **Drafts:** anything you type, tick or attach (even a URL file) is kept when you visit another page and come back.
 - **Reset** puts the whole form back to a clean slate.
@@ -71,6 +75,10 @@ The **? Tips** switch in the top bar turns those tips on and off.
 
 ## Quick Download
 Download a single link right now with the global settings, no task needed. Shows a live log and recent files.
+- It keeps its own download archive (`config/quick/archive.sqlite`), so a link already downloaded is skipped.
+- Chapters of a series are saved as loose pages in one folder per series, named
+  `Series Chapter 1 Page 1.jpg`, so every chapter sorts in order in the same folder. Other links keep
+  gallery-dl's usual names.
 
 **Send pages here in one tap** (bottom of the page):
 - **Computer:** drag the *Send to Simple Site Rip* button to the bookmarks bar; click it on any gallery page.
@@ -95,7 +103,7 @@ each gallery saved today (packed `.cbz`/`.zip`), and a table of every run with l
 - **OAuth** - sign in to sites that use OAuth; **Import cookies from your browser** (Opera, Opera GX, Chrome,
   Edge, Brave, Firefox - shows which are ready, open/locked, or use encryption only the browser can read).
 - **Task Scheduler** - how many tasks run at once; the low-disk stop limit; auto-retry; stuck-task restart;
-  resume interrupted tasks; start with Windows.
+  resume interrupted tasks; start with Windows; show the *gallery-dl options* tick boxes on the task forms.
 - **Notifications** - ntfy and/or Discord messages when a task finishes, fails, the disk is nearly full,
   or everything is done. *Save & send test* checks it.
 - **Backup & Restore** - *Recently deleted* (restore a deleted task within 30 days), a .zip of chosen tasks

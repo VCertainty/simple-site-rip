@@ -30,8 +30,9 @@ from .library import (
     _organise_settings)
 from .kavita import KAVITA_DIR, KAVITA_EXE, _KAVITA_JOB, _kavita_install, _kavita_start, _kavita_state, _kavita_stop
 from .engine import (
-    AUTO_RETRY_FILE, LOW_DISK_FILE, TRASH_ROOT, WATCHDOG_FILE, _auto_retry_settings, _invalidate_task_cache,
-    _low_disk_gb, _reschedule_task, _set_task_max_concurrent, _trash_list, _watchdog_settings, load_tasks)
+    AUTO_RETRY_FILE, LOW_DISK_FILE, TASK_FORM_FILE, TRASH_ROOT, WATCHDOG_FILE, _auto_retry_settings,
+    _invalidate_task_cache, _low_disk_gb, _reschedule_task, _set_task_max_concurrent, _task_form_settings, _trash_list,
+    _watchdog_settings, load_tasks)
 from .web import (
     PASSWORD_FILE, UI_COLOURS, UI_FILE, UI_FITS, UI_FONTS, UI_ROLES, UI_WEIGHTS, _UI_PICS, _password_hash,
     _ui_background_file, _ui_clean, _ui_picture, _ui_settings, app)
@@ -98,6 +99,7 @@ def config_page():
                 write_text(AUTO_RETRY_FILE, json.dumps({
                     "tries": max(0, min(10, int(request.form.get("auto_retry_tries", "2") or 0))),
                     "wait_min": max(1, min(1440, int(request.form.get("auto_retry_wait", "10") or 10)))}))
+                write_text(TASK_FORM_FILE, json.dumps({"show_gdl_options": request.form.get("show_gdl_options") == "1"}))
                 flash("Task settings saved.", "success")
             except ValueError:
                 flash("Please enter numbers only.", "error")
@@ -263,7 +265,7 @@ def config_page():
                                                            "notify_test": "#tabNotify"}.get(action, ""))
     return render_template("config.html", config_text=text, config_path=CONFIG_FILE, config_error_line=err_line,
                            config_error_col=err_col, task_concurrent_max=engine._task_max_concurrent, low_disk_gb=_low_disk_gb(),
-                           auto_retry=_auto_retry_settings(), trash=_trash_list(), watchdog=_watchdog_settings(),
+                           auto_retry=_auto_retry_settings(), task_form=_task_form_settings(), trash=_trash_list(), watchdog=_watchdog_settings(),
                            autostart=os.path.exists(_startup_file()), is_windows=os.name == "nt",
                            has_password=bool(_password_hash()), library=_library_settings(), kavita=_kavita_state(), organise=dict(_ORG_JOB, **_organise_settings()),
                            ui=_ui_settings(), ui_fonts=UI_FONTS, ui_colours=UI_COLOURS, ui_has_bg=bool(_ui_background_file()),

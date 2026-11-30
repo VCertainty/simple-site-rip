@@ -21,10 +21,34 @@
       <label class="form-check-label" for="{{ prefix }}ModeManual">Run once / on demand</label>
       <div class="form-text mt-0">Only runs when you press Run.</div></div>
     <div class="form-check form-check-inline"><input class="form-check-input" type="radio" name="schedule_mode" id="{{ prefix }}ModeCron" value="cron">
-      <label class="form-check-label" for="{{ prefix }}ModeCron">Recurring (cron)</label>
-      <div class="form-text mt-0">Runs by itself on a schedule, e.g. every night.</div></div>
-    <input type="text" id="{{ prefix }}Sched" name="schedule" class="form-control mt-2" placeholder="0 3 * * *" spellcheck="false">
-    <div class="form-text" id="{{ prefix }}SchedHelp"><code>0 3 * * *</code> = every night at 03:00 · <code>*/30 * * * *</code> = every 30 minutes</div>
+      <label class="form-check-label" for="{{ prefix }}ModeCron">Recurring</label>
+      <div class="form-text mt-0">Runs by itself on a schedule, e.g. every Sunday at 15:00.</div></div>
+    {# The boxes below build the cron schedule in the "schedule" field (tasks.js: buildSchedule). Custom shows that field. #}
+    <div class="sched-box" id="{{ prefix }}SchedBox">
+      <div class="sched-part">
+        <label class="form-label d-block" for="{{ prefix }}SchedTime">Time</label>
+        <input type="text" id="{{ prefix }}SchedTime" class="form-control sched-time" value="15:00" placeholder="15:00" title="24-hour time, e.g. 15:00 or 03:30"
+               maxlength="5" inputmode="numeric" spellcheck="false" autocomplete="off" aria-describedby="{{ prefix }}SchedHelp">
+      </div>
+      <div class="sched-part">
+        <span class="form-label d-block">Days</span>
+        <div class="sched-days" role="group" aria-label="Days">
+          {% for day, letter in [("mon", "M"), ("tue", "T"), ("wed", "W"), ("thu", "T"), ("fri", "F"), ("sat", "S"), ("sun", "S")] %}
+          <label class="sched-day" title="{{ day|capitalize }}"><input type="checkbox" id="{{ prefix }}Day{{ day|capitalize }}" data-day="{{ day }}"><span>{{ letter }}</span></label>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="sched-part">
+        <span class="form-label d-block">Repeat</span>
+        <div class="sched-freq" role="radiogroup" aria-label="Repeat">
+          {% for value, label in [("daily", "Daily"), ("weekly", "Weekly"), ("monthly", "Monthly"), ("custom", "Custom")] %}
+          <label class="sched-chip{{ ' sched-custom' if value == 'custom' }}"><input type="radio" name="sched_freq" id="{{ prefix }}Freq{{ label }}" value="{{ value }}"{{ ' checked' if value == 'daily' }}><span>{{ label }}</span></label>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+    <input type="text" id="{{ prefix }}Sched" name="schedule" class="form-control mt-2" placeholder="0 3 * * *" spellcheck="false" hidden>
+    <div class="form-text" id="{{ prefix }}SchedHelp"></div>
   </div>
 {% endmacro %}
 {% block content %}
@@ -161,10 +185,10 @@
             </div>
           </div>
           <div class="col-lg-7">
-            <label class="form-label">gallery-dl options</label>
-            {{ gd_options('cc', 'gdc') }}
-            <label class="form-label mt-3" for="cCmd">Command</label>
-            <textarea id="cCmd" class="form-control mono" rows="2" spellcheck="false"></textarea>
+            {% if show_gdl_options %}<label class="form-label">gallery-dl options</label>
+            {{ gd_options('cc', 'gdc') }}{% endif %}
+            <label class="form-label{{ ' mt-3' if show_gdl_options }}" for="cCmd">Command</label>
+            <textarea id="cCmd" class="form-control mono" rows="2" spellcheck="false" data-default="{{ new_task_command }}"></textarea>
             <div class="form-text"><code>--config</code> and <code>--destination</code> are added automatically when missing.</div>
             <div class="cmd-presets" id="cPresets"></div>
             <input type="hidden" id="cCmdH" name="command">
@@ -317,9 +341,9 @@
                     {% for key, label in oauth_sites.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
               </div>
               <div class="col-lg-7">
-                <label class="form-label">gallery-dl options</label>
-                {{ gd_options('ec', 'gde') }}
-                <label class="form-label mt-3" for="eCmd">Command</label>
+                {% if show_gdl_options %}<label class="form-label">gallery-dl options</label>
+                {{ gd_options('ec', 'gde') }}{% endif %}
+                <label class="form-label{{ ' mt-3' if show_gdl_options }}" for="eCmd">Command</label>
                 <textarea id="eCmd" class="form-control mono" rows="2" spellcheck="false"></textarea>
                 <div class="cmd-presets" id="ePresets"></div>
                 <input type="hidden" id="eCmdH" name="command">

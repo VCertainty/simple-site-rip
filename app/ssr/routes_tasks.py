@@ -17,7 +17,7 @@ from flask import Response, flash, jsonify, redirect, render_template, request, 
 
 from . import engine   # read engine's run counters live (they change while running)
 from .common import (
-    APP_NAME, APP_VERSION, CONFIG_FILE, CONFIG_ROOT, DOWNLOADS_ROOT, OAUTH_SITES, TASKS_ROOT, _BASE,
+    APP_NAME, APP_VERSION, CONFIG_FILE, NEW_TASK_COMMAND, CONFIG_ROOT, DOWNLOADS_ROOT, OAUTH_SITES, TASKS_ROOT, _BASE,
     _archived_logs_dir, _expand_root, _tail_lines, _to_portable, ensure_data_dirs, is_valid_slug, read_text,
     slugify, write_text)
 from .messages import _MESSAGES_LOCK, _load_messages, _messages_path
@@ -27,7 +27,7 @@ from .logparse import (
 from .library import THUMBS_DIR, _thumb_key
 from .engine import (
     _ARCHIVED_LOG_RE, _duplicate_note, _invalidate_task_cache, _reschedule_task, _start_task, _stop_task,
-    _trash_task, _unschedule_task, load_tasks)
+    _task_form_settings, _trash_task, _unschedule_task, load_tasks)
 from .troubleshoot import _troubleshooting_zip
 from .web import app
 
@@ -250,7 +250,8 @@ def tasks():
     if request.method == "POST":
         return _save_task_form()
     return render_template("tasks.html", tasks=load_tasks(), oauth_sites=OAUTH_SITES, downloads_root=DOWNLOADS_ROOT,
-                           task_concurrent_max=engine._task_max_concurrent)
+                           task_concurrent_max=engine._task_max_concurrent, new_task_command=NEW_TASK_COMMAND,
+                           show_gdl_options=_task_form_settings()["show_gdl_options"])
 
 
 def _save_task_form():
@@ -308,7 +309,7 @@ def _save_task_form():
     oauth_site = oauth_site if oauth_site in OAUTH_SITES else ""
 
     # Command: add --config / --destination when missing; a chosen folder replaces the destination.
-    parts = _split_cmd(f.get("command", "").strip() or "gallery-dl --input-file urls.txt")
+    parts = _split_cmd(f.get("command", "").strip() or NEW_TASK_COMMAND)
     if parts and os.path.basename(parts[0]).lower().startswith("gallery-dl"):
         if dest:
             parts = _strip_flag(parts, ("-d", "--destination"))

@@ -57,12 +57,7 @@ def _task_info(slug: str) -> dict:
         status = "error"
     else:
         status = "idle"
-    next_run = None
-    if schedule and croniter.is_valid(schedule):
-        try:
-            next_run = croniter(schedule, dt.datetime.now()).get_next(dt.datetime).isoformat(timespec="seconds")
-        except Exception:
-            next_run = None
+    next_run = _next_run(schedule) if schedule and croniter.is_valid(schedule) else None
     oauth_site = read_text(p("oauth_site.txt")).strip()
     return {
         "slug": slug, "id": slug, "name": read_text(p("name.txt")).strip() or slug,
@@ -136,10 +131,38 @@ def _release_slot() -> None:
 _scheduler = BackgroundScheduler(daemon=True)
 
 
+_DAY_NAMES = ("sun", "mon", "tue", "wed", "thu", "fri", "sat")   # cron weekday numbers: 0 (and 7) = Sunday
+
+
+def _cron_trigger(cron: str) -> CronTrigger:
+    """A scheduler trigger for a 5-field cron schedule, with weekdays meaning what they mean in cron.
+
+    APScheduler counts weekday numbers from Monday (0 = Monday) but cron counts from Sunday (0 = Sunday), so
+    "0 3 * * 0" would run on Mondays. The weekday field is rewritten as day names, which both agree on.
+    """
+    fields = cron.split()
+    days = croniter(cron).expanded[4]
+    if days != ["*"]:
+        fields[4] = ",".join(_DAY_NAMES[d % 7] for d in days)
+    return CronTrigger.from_crontab(" ".join(fields))
+
+
+def _next_run(cron: str, after: Optional[dt.datetime] = None) -> Optional[str]:
+    """When a cron schedule runs next after `after` (default: now), as ISO text (None if it can't be worked out).
+
+    day_or=False: when both day-of-month and weekday are set ("1-7 * sun" = the first Sunday of the month),
+    APScheduler needs both to match, while croniter's default is either. This keeps the shown time in step.
+    """
+    try:
+        return croniter(cron, after or dt.datetime.now(), day_or=False).get_next(dt.datetime).isoformat(timespec="seconds")
+    except (ValueError, KeyError):   # croniter errors are ValueErrors
+        return None
+
+
 def _reschedule_task(slug: str, cron: str) -> None:
     """Add or replace a task's cron schedule in the background scheduler."""
     try:
-        _scheduler.add_job(_scheduled_run, CronTrigger.from_crontab(cron), args=[slug], id=f"task:{slug}",
+        _scheduler.add_job(_scheduled_run, _cron_trigger(cron), args=[slug], id=f"task:{slug}",
                            replace_existing=True, max_instances=1, coalesce=True, misfire_grace_time=300)
     except ValueError:
         log.warning("Bad schedule for %s: %s", slug, cron)
@@ -271,8 +294,8 @@ def run_task_background(task_folder: str, input_file: Optional[str] = None) -> N
             retry_note = f"{APP_NAME}: retrying {_count_file_lines(p(input_file))} failed URL(s) from {input_file}\n"
         if "gallery_dl" in parts[:3] or os.path.basename(parts[0]).lower().startswith("gallery-dl"):
             # gallery-dl's info.json holds the details for ComicInfo.xml and the series name for chapter files.
-            lib = _library_settings()
-            if ((lib.get("comicinfo") or lib.get("series_names")) and ({"--cbz", "--zip"} & set(parts))
+            lib_settings = _library_settings()
+            if ((lib_settings.get("comicinfo") or lib_settings.get("series_names")) and ({"--cbz", "--zip"} & set(parts))
                     and "--write-info-json" not in parts):
                 parts.insert(1 if "gallery_dl" not in parts[:3] else parts.index("gallery_dl") + 1, "--write-info-json")
             parts += ["-c", _debug_overlay(task_folder)]   # last, so it wins over gallery-dl.conf
@@ -389,6 +412,21 @@ def _auto_retry_settings() -> dict:
     s = dict(_AUTO_RETRY_DEFAULTS)
     try:
         s.update(json.loads(read_text(AUTO_RETRY_FILE) or "{}"))
+    except ValueError:
+        pass
+    return s
+
+
+# ── Task form (what the New task / Edit forms show) ───────────────────────────
+TASK_FORM_FILE = os.path.join(CONFIG_ROOT, "task_form.json")
+_TASK_FORM_DEFAULTS = {"show_gdl_options": False}   # the "gallery-dl options" tick boxes, hidden unless turned on
+
+
+def _task_form_settings() -> dict:
+    """Task form settings from config/task_form.json merged over the defaults (show_gdl_options)."""
+    s = dict(_TASK_FORM_DEFAULTS)
+    try:
+        s.update(json.loads(read_text(TASK_FORM_FILE) or "{}"))
     except ValueError:
         pass
     return s

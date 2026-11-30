@@ -509,7 +509,7 @@
     $('dName').textContent = btn.dataset.name;
     $('dStatus').className = 't-det-status ' + dotClass(st, btn.dataset.lastRun);
     $('dStatus').textContent = st;
-    $('dSched').textContent = btn.dataset.schedule || 'Manual only (on demand)';
+    $('dSched').textContent = describeSchedule(btn.dataset.schedule);
     $('dNextRun').textContent = fmtNext(btn.dataset.nextRun);
     $('dLastRun').textContent = fmtDate(btn.dataset.lastRun);
     $('dUrlCount').textContent = fmtCount(selUrlCount);
@@ -540,7 +540,7 @@
     document.querySelectorAll('.gde').forEach(function (cb) { cb.checked = hasFlag(eCmd.value, cb.dataset.flag); });
     $('eUrlCntLbl').textContent = selUrlCount ? '(' + fmtCount(selUrlCount) + ')' : '';
     $('eCookieStatus').innerHTML = selHasCookies ? '<span class="text-success">&#10003; cookies.txt present</span>' : '<span class="text-muted">No cookies file</span>';
-    syncSchedule('e');
+    syncSchedule('e', true);
     resetUrlGate();
     if (window.ArtForms) ArtForms.attach(fEdit, 'tasks:edit:' + slug, editDraftOpts);
     if (window.__ePresets) window.__ePresets.refresh();
@@ -551,11 +551,80 @@
   }
 
   /* ── Schedule fields ─────────────────────────────────────────────────── */
-  function syncSchedule(p) {
+  // A Recurring schedule is picked with Time + Days + Repeat boxes and saved as a cron schedule:
+  //   Daily "MM HH * * *" · Weekly "MM HH * * mon,thu" · Monthly "MM HH 1-7 * sun" (the first Sunday of each month:
+  //   a day 1-7 that is also a Sunday; the scheduler needs both to match). Custom shows the cron text itself.
+  // Day names (not numbers) are used because the scheduler and cron number the weekdays differently.
+  var DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+  var DAY_NAMES = { mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday', sun: 'Sunday' };
+  var CRON_RE = /^(\d{1,2}) (\d{1,2}) (\*|1-7) \* (\*|[a-z]{3}(?:,[a-z]{3})*)$/;
+
+  function schedDays(p) { return DAYS.filter(function (d) { return $(p + 'Day' + d.charAt(0).toUpperCase() + d.slice(1)).checked; }); }
+  function schedFreq(p) { var r = document.querySelector('#' + p + 'SchedBox input[name="sched_freq"]:checked'); return r ? r.value : 'daily'; }
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  // "Monday", "Monday and Thursday", "Monday, Wednesday and Friday" - in week order.
+  function dayWords(days) {
+    var names = DAYS.filter(function (d) { return days.indexOf(d) >= 0; }).map(function (d) { return DAY_NAMES[d]; });
+    return names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names.join('');
+  }
+
+  // Fill the boxes from a saved cron schedule; anything the boxes can't show opens as Custom.
+  function loadSchedule(p, cron) {
+    var m = CRON_RE.exec((cron || '').trim()), freq = 'custom';
+    if (!cron) { m = null; freq = 'daily'; }
+    if (m && +m[1] < 60 && +m[2] < 24) {
+      var days = m[4] === '*' ? [] : m[4].split(',');
+      if (days.every(function (d) { return DAYS.indexOf(d) >= 0; })) {
+        freq = m[3] === '1-7' ? (days.length ? 'monthly' : 'custom') : (days.length ? 'weekly' : 'daily');
+        if (freq !== 'custom') {
+          $(p + 'SchedTime').value = pad2(+m[2]) + ':' + pad2(+m[1]);
+          DAYS.forEach(function (d) { $(p + 'Day' + d.charAt(0).toUpperCase() + d.slice(1)).checked = days.indexOf(d) >= 0; });
+        }
+      }
+    }
+    if (!cron) $(p + 'SchedTime').value = '15:00';
+    document.querySelectorAll('#' + p + 'SchedBox input[name="sched_freq"]').forEach(function (r) { r.checked = r.value === freq; });
+  }
+
+  // Write the cron schedule from the boxes (Custom leaves the typed text alone) and explain it in words.
+  function buildSchedule(p) {
+    var freq = schedFreq(p), box = $(p + 'Sched'), time = $(p + 'SchedTime'), help = $(p + 'SchedHelp');
+    var days = schedDays(p), first = $(p + 'DayMon'), m = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(time.value.trim());
+    var custom = freq === 'custom';
+    box.hidden = !custom; time.disabled = custom;
+    DAYS.forEach(function (d) { $(p + 'Day' + d.charAt(0).toUpperCase() + d.slice(1)).disabled = custom || freq === 'daily'; });
+    time.setCustomValidity(custom || m ? '' : 'Enter a 24-hour time, e.g. 15:00');
+    first.setCustomValidity(!custom && freq !== 'daily' && !days.length ? 'Tick at least one day' : '');
+    if (custom) {
+      help.innerHTML = 'Cron: minute hour day month weekday. <code>0 3 * * *</code> = every night at 03:00 · <code>*/30 * * * *</code> = every 30 minutes';
+      return;
+    }
+    if (!m || (freq !== 'daily' && !days.length)) { help.textContent = ''; return; }
+    var at = pad2(+m[1]) + ':' + m[2], names = dayWords(days);
+    box.value = +m[2] + ' ' + +m[1] + ' ' + (freq === 'monthly' ? '1-7' : '*') + ' * ' + (freq === 'daily' ? '*' : days.join(','));
+    help.textContent = freq === 'daily' ? 'Runs every day at ' + at + ' (24-hour time, by the clock on this PC).' :
+      freq === 'weekly' ? 'Runs every ' + names + ' at ' + at + '.' :
+      'Runs on the first ' + names + ' of each month at ' + at + '.';
+  }
+
+  // Manual / Recurring switch. fromSaved: fill the boxes from the "schedule" field first (when a task is opened).
+  function syncSchedule(p, fromSaved) {
     var cron = $(p + 'ModeCron').checked, box = $(p + 'Sched');
-    box.hidden = !cron; box.disabled = !cron;
-    if (!cron) box.value = '';
-    if ($(p + 'SchedHelp')) $(p + 'SchedHelp').hidden = !cron;
+    if (fromSaved) loadSchedule(p, box.value);
+    $(p + 'SchedBox').hidden = !cron; $(p + 'SchedHelp').hidden = !cron;
+    box.disabled = !cron;
+    if (!cron) { box.hidden = true; box.value = ''; $(p + 'SchedTime').setCustomValidity(''); $(p + 'DayMon').setCustomValidity(''); return; }
+    buildSchedule(p);
+  }
+
+  // Short words for the task details panel ("Weekly: Monday at 15:00"); other schedules show as cron.
+  function describeSchedule(cron) {
+    var m = CRON_RE.exec((cron || '').trim());
+    if (!cron) return 'Manual only (on demand)';
+    if (!m || +m[1] > 59 || +m[2] > 23) return cron;
+    var at = pad2(+m[2]) + ':' + pad2(+m[1]), days = m[4] === '*' ? '' : dayWords(m[4].split(','));
+    if (m[3] === '1-7') return days ? 'Monthly: the first ' + days + ' at ' + at : cron;
+    return days ? 'Weekly: ' + days + ' at ' + at : 'Daily at ' + at;
   }
 
   /* ── URL list in the edit form (loaded on request) ───────────────────── */
@@ -583,10 +652,15 @@
     box.value = hidden.value = cmd.replace(/\s+/g, ' ').trim();
     box.dispatchEvent(new Event('input', { bubbles: true }));
   }
+  // A new task starts with the server's default command (it includes the download archive), plus any
+  // ticked "gallery-dl options" boxes when those are shown (Config > Task Scheduler).
   function defaultCreateCmd() {
-    var flags = [];
-    document.querySelectorAll('.gdc:checked').forEach(function (cb) { flags.push(cb.dataset.flag); });
-    cCmd.value = cCmdH.value = 'gallery-dl' + (flags.length ? ' ' + flags.join(' ') : '') + ' --input-file urls.txt';
+    var cmd = cCmd.dataset.default || 'gallery-dl --input-file urls.txt';
+    document.querySelectorAll('.gdc:checked').forEach(function (cb) {
+      if (!hasFlag(cmd, cb.dataset.flag)) cmd = cmd.replace(' --input-file', ' ' + cb.dataset.flag + ' --input-file');
+    });
+    cCmd.value = cCmdH.value = cmd;
+    document.querySelectorAll('.gdc').forEach(function (cb) { cb.checked = hasFlag(cmd, cb.dataset.flag); });
   }
 
   /* ── Live log ────────────────────────────────────────────────────────── */
@@ -802,6 +876,15 @@
   document.querySelectorAll('.t-tab').forEach(function (b) { b.addEventListener('click', function () { switchTab(b.dataset.tab); }); });
   ['c', 'e'].forEach(function (p) {
     [$(p + 'ModeManual'), $(p + 'ModeCron')].forEach(function (r) { r.addEventListener('change', function () { syncSchedule(p); }); });
+    $(p + 'SchedBox').addEventListener('input', function () { buildSchedule(p); });
+    $(p + 'SchedBox').addEventListener('change', function (e) {
+      // Weekly / Monthly with no day ticked yet: start with today's weekday.
+      if (e.target.name === 'sched_freq' && e.target.value !== 'daily' && e.target.value !== 'custom' && !schedDays(p).length) {
+        var today = DAYS[(new Date().getDay() + 6) % 7];
+        $(p + 'Day' + today.charAt(0).toUpperCase() + today.slice(1)).checked = true;
+      }
+      buildSchedule(p);
+    });
   });
   document.querySelectorAll('.gdc').forEach(function (cb) { cb.addEventListener('change', function () { setFlag(cCmd, cCmdH, cb.dataset.flag, cb.checked); }); });
   document.querySelectorAll('.gde').forEach(function (cb) { cb.addEventListener('change', function () { setFlag(eCmd, eCmdH, cb.dataset.flag, cb.checked); }); });

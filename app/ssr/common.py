@@ -12,6 +12,8 @@ import sys
 
 APP_NAME = "Simple Site Rip"
 APP_VERSION = "1.5.0"
+# The command a new task starts with. The download archive records finished galleries so later runs skip them.
+NEW_TASK_COMMAND = "gallery-dl --download-archive archive.sqlite --input-file urls.txt"
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # the app/ folder
 _BASE = os.path.dirname(HERE)
 

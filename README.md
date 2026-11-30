@@ -45,18 +45,21 @@ New to this? The **[step-by-step setup guide](docs/SETUP-GUIDE.md)** walks throu
 
 ## Features at a glance
 
-- **Tasks** - save a list of links plus options once, run it any time or on a schedule (e.g. every night).
+- **Tasks** - save a list of links plus options once, run it any time or on a schedule: pick a time, the days,
+  and daily, weekly or monthly.
 - **Live progress** - one line per link: what was saved, skipped or failed, with times, sizes and a progress donut.
 - **Retry failed** - re-run only the links that had errors. **Stop** cleans up half-finished galleries.
 - **Run reports** - when each run started and finished, how many images, total size, speed, and every gallery.
-- **Comic files** - pack each gallery into one `.cbz` (comic reader) or `.zip` file.
+- **Comic files** - pack each gallery into one `.cbz` (comic reader) or `.zip` file. Chapters are named after
+  their series (`Series Name c001.cbz`), even when one task downloads several series.
 - **Split big lists** - share thousands of links over several tasks that download side by side.
 - **Hands-off long runs** - stuck tasks restart by themselves, failed links are retried after a wait,
   interrupted tasks resume after a restart, and the PC is kept awake while downloading.
-- **Finished downloads move themselves** to a folder you choose (e.g. your comics library).
+- **Finished downloads move themselves** to a folder you choose (e.g. your comics library), keeping each
+  series in its own folder.
 - **Reading library** - one click installs the free [Kavita](https://www.kavitareader.com/) comic reader into the
-  program folder and sets it up (account, library, rescans). Each `.cbz` gets a `ComicInfo.xml` (title, artist,
-  tags, language, pages, source), so new galleries appear in Kavita - also on your phone - by themselves.
+  program folder and sets it up (account, library, rescans). Each `.cbz` gets a `ComicInfo.xml` (title, series and
+  chapter number, artist, tags, language, pages, source), so new galleries appear in Kavita - also on your phone - by themselves.
 - **Organise** - archive, sort and filter tasks; deleted tasks go to a recycle bin for 30 days.
 - **Messages** - a bell with everything that happened, and a warning bar when something needs attention.
 - **Today page** - what was downloaded today, with covers.
@@ -136,6 +139,6 @@ common changes, and notes on the Windows-only parts if you want to run it on Lin
 - **Run from source:** clone the repository and double-click `Start Simple Site Rip.bat`. The first start
   downloads a portable Python into `python\` (checksum-verified) and installs `requirements.txt`.
   Or, with your own Python 3.12+: `pip install -r requirements.txt`, then `python start.py`.
-- **Tests:** `pip install -r requirements-dev.txt`, then `python -m pytest`. About 40 tests take a few
+- **Tests:** `pip install -r requirements-dev.txt`, then `python -m pytest`. About 55 tests take a few
   seconds, need no internet and never touch your real tasks or settings.
 - **Build the release zip:** `python\python.exe tools\make-release.py --version X.Y.Z`.

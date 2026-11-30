@@ -29,7 +29,7 @@ Stop it with Ctrl+C. To change the port, put a number in `config/port.txt`.
 python -m pip install -r requirements-dev.txt
 python -m pytest
 ```
-About 40 tests, about 3 seconds, no internet needed. They run against a temporary folder, so they never touch
+About 55 tests, about 3 seconds, no internet needed. They run against a temporary folder, so they never touch
 your tasks or settings. What they cover:
 
 | File | Checks |
@@ -39,6 +39,8 @@ your tasks or settings. What they cover:
 | `tests/test_organise.py` | Organise & tag: which files it touches, tags, age rating, artist folders (the site lookup is faked) |
 | `tests/test_tasks.py` | reading a task folder, progress and failed URLs from a log, when a task refuses to start |
 | `tests/test_web.py` | pages load, the licence viewer can't read other files, password sign-in |
+| `tests/test_series_names.py` | chapter files named after their series, ComicInfo series/number, "move to" keeping series folders |
+| `tests/test_task_form.py` | cron weekdays and monthly schedules, the new-task command, the gallery-dl options switch, Quick Download page names |
 
 When you fix a bug, add a test that fails without the fix. `test_files_from_other_sites_are_left_alone`
 is an example.
@@ -53,7 +55,7 @@ is an example.
 | **Jinja** | the template language for the HTML pages in `app/templates/` (`{{ value }}`, `{% if %}`) |
 | **waitress** | the web server that `start.py` runs the Flask app in |
 | **APScheduler** | the library that runs functions on a timer in the background (schedules, guards, clean-up) |
-| **cron** | the 5-part schedule text used for tasks: minute, hour, day of month, month, day of week. `0 4 * * 0` = 4:00 am every Sunday, `*/30 * * * *` = every 30 minutes |
+| **cron** | the 5-part schedule text used for tasks: minute, hour, day of month, month, day of week. `0 4 * * sun` = 4:00 am every Sunday, `0 15 1-7 * sun` = the first Sunday of each month at 15:00, `*/30 * * * *` = every 30 minutes. The task form's Time / Days / Repeat boxes write it for you |
 | **CSRF token** | a random value every form and POST must send back. It stops another website from pressing this app's buttons in your browser |
 | **cookies / Netscape cookies.txt** | your login for a site, exported from a browser. `cookies.txt` is the plain-text format browsers and gallery-dl share |
 | **OAuth** | signing in on the site's own page and giving gallery-dl a token, instead of giving it your password or cookies |
@@ -109,14 +111,14 @@ change, so search for the `# ──` heading text inside a module.
 | `common.py` | paths and constants, `read_text` / `write_text`, folder names (`slugify`), `%APPDIR%` portable paths, where each OAuth site's login cache lives |
 | `messages.py` | the bell (`_add_message`) and phone notifications (ntfy / Discord, `_notify`) |
 | `logparse.py` | command-line flag helpers, progress, failed URLs, cleaning up after Stop; **`_parse_run`**: the log becomes the per-gallery timeline (Details and Stats tabs); newest downloaded files |
-| `library.py` | `ComicInfo.xml` inside each `.cbz`, cover thumbnails, Kavita rescans, and **Organise & tag** (full tags from the source site, artist sub-folders, optional age rating) |
+| `library.py` | `ComicInfo.xml` inside each `.cbz`, chapter files named after their series (`_rename_chapter`), cover thumbnails, Kavita rescans, and **Organise & tag** (full tags from the source site, artist sub-folders, optional age rating) |
 | `kavita.py` | one-click install, start/stop and API calls for the optional comic reader |
-| `engine.py` | the task list (`_task_info`, `load_tasks`), run slots, cron schedules, log rotation, **`run_task_background`** (the heart of the app), `_start_task` / `_stop_task`, auto-retry, the stall watchdog, the low-disk guard, "When finished, move to", keep-awake, the recycle bin. These all call each other, so they live together |
+| `engine.py` | the task list (`_task_info`, `load_tasks`), run slots, cron schedules (`_cron_trigger`, `_next_run`), log rotation, **`run_task_background`** (the heart of the app), `_start_task` / `_stop_task`, auto-retry, the stall watchdog, the low-disk guard, "When finished, move to", keep-awake, the recycle bin. These all call each other, so they live together |
 | `troubleshoot.py` | the "Download Logs" troubleshooting .zip (logins removed) |
 | `web.py` | the Flask `app`, CSRF, the optional password (`_require_password`, `/login`), Config > UI look (`_ui_css`, with only safe values allowed by `_ui_clean`) |
 | `startup.py` | `_startup()`: clears old locks and registers every background job; "Start with Windows" |
 | `routes_tasks.py` | Tasks and Today pages, task buttons, bulk actions, logs, run timeline and reports, the bell API |
-| `routes_quick.py` | Quick Download |
+| `routes_quick.py` | Quick Download (`_quick_command`: the archive, and page names for series chapters) |
 | `routes_logins.py` | importing cookies from Chrome/Edge/Opera/Firefox profiles; OAuth sign-in |
 | `routes_config.py` | the Config page (every tab, About and licence texts), tool/config updates, backup/restore |
 
@@ -187,17 +189,24 @@ the switch is on.
 | `.secret_key` | signs the sign-in cookie (made automatically) |
 | `task_concurrent_max.txt`, `low_disk_gb.txt` | run limit, free-space limit |
 | `auto_retry.json`, `watchdog.json` | retry and stall/resume settings |
+| `task_form.json` | `show_gdl_options`: show the gallery-dl tick boxes on the task forms (off by default) |
 | `notify.json` | ntfy / Discord addresses and events |
 | `messages.json` | the bell |
-| `library.json` | ComicInfo, Kavita, comics folder, and Organise & tag options such as `organise_sources` and `organise_age_rating` |
+| `library.json` | ComicInfo, `series_names` (name chapter files after their series), Kavita, comics folder, and Organise & tag options such as `organise_sources` and `organise_age_rating` |
 | `organise_state.json` | when Organise & tag last ran, and lookups to retry later |
 | `ui.json`, `ui-background.*`, `ui-panel.*` | Config > UI look and pictures |
-| `site_kinds.json` | which sites are galleries vs. series (for the Common options) |
+| `site_kinds.json` | which sites are galleries vs. series (for the Common / Advanced options) |
+| `quick/` | Quick Download's log and download archive |
 | `oauth_cache/`, `extractors/` | OAuth logins; custom gallery-dl site modules |
 
 ## Reading library
 - **ComicInfo.xml**: each new `.cbz`/`.zip` gets one, built from the `info.json` that gallery-dl writes.
   `--write-info-json` is added automatically for `--cbz`/`--zip` tasks. Comic readers such as Kavita read it.
+  For a chapter it includes the series and chapter number.
+- **Series names** (`series_names`, on by default): a chapter's archive is renamed from `c001.cbz` to
+  `Series Name c001.cbz`, using the series name in that chapter's own `info.json`, so a task with several
+  series names each file correctly. It never overwrites a file. "When finished, move to" keeps chapters in
+  their `<site>/<series>/` folders (`_moved_path` in `engine.py`).
 - **Organise & tag** (`_organise_library`) looks up each gallery's details on its source site, using gallery-dl
   with no download. It rewrites the ComicInfo, which can include an age rating, and moves the file into an
   artist folder.

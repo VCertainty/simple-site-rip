@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+- **Easier schedules.** *Recurring* now has a Time box (24-hour, 15:00 to start with), M T W T F S S day boxes
+  and Daily / Weekly / Monthly (Monthly = the first ticked weekday of each month). *Custom* still takes a cron
+  schedule, and a task with a schedule the boxes can't show opens in Custom.
+- **Fix: weekday numbers in a cron schedule ran a day late.** `0 3 * * 0` (Sunday in cron) ran on Mondays.
+  Schedules are now passed to the scheduler with day names, and the "next run" shown matches when it really runs.
+- **Common options cut to 5, always shown:** .cbz, newest 25, oldest 25, .zip, and a 6 MB/s speed limit. The
+  other options are under an *Advanced options* switch.
+- **Fix: "Only the newest posts / chapters" downloaded every chapter of a series.** It only limited posts.
+  *Newest 25* now takes the 25 newest chapters (or posts), and the new *Oldest 25* takes the first 25 chapters,
+  for trying a new series.
+- **New tasks remember what they downloaded** (`--download-archive archive.sqlite` is in the starting command).
+- The *gallery-dl options* tick boxes are hidden unless you turn them on in Config > Task Scheduler.
+- **Quick Download** now keeps a download archive, and saves the pages of a series chapter into one folder per
+  series as `Series Chapter 1 Page 1.jpg`, so every chapter sorts in order in the same folder.
+
 ## 1.5.0
 - **Chapter files are named after their series.** Manga chapters used to come out as `c001.cbz`, `c002.cbz`
   with nothing saying which series they belong to. They're now `Series Name c001.cbz`. The series name comes

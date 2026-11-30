@@ -17,7 +17,7 @@ Simple Site Rip is a Flask web app (Windows-first, portable) that saves and runs
 ## Commands
 ```
 pip install -r requirements-dev.txt
-python -m pytest            # about 40 tests in about 3 s, offline; runs in a temp folder, never touches real data
+python -m pytest            # about 55 tests in about 3 s, offline; runs in a temp folder, never touches real data
 python start.py             # run the app from source
 ```
 

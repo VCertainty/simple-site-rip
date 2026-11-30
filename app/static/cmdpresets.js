@@ -1,4 +1,5 @@
-/* Common gallery-dl options under the Command box, with site-aware recommendations.
+/* Ready-made gallery-dl options under the Command box, with site-aware recommendations.
+ * The 5 "common" ones are always shown; the rest sit under an "Advanced options" switch.
  *
  * ArtPresets.mount(box, { cmd, hid, getUrls }) - box: container element,
  * cmd/hid: the visible command textarea and its hidden copy, getUrls(): Promise<[url]>
@@ -30,18 +31,34 @@
   var kindsReady = fetch('/api/site-kinds').then(function (r) { return r.ok ? r.json() : null; })
     .then(function (d) { buildKinds(d); }).catch(function () {});
 
-  // id, title, flags, what it does, rec(ctx) -> reason or '', avoid(ctx) -> reason or '', group (mutually exclusive)
+  // id, title, flags, what it does, rec(ctx) -> reason or '', avoid(ctx) -> reason or '', group (mutually
+  // exclusive), common (shown without opening "Advanced options"). Common ones come first, in display order.
+  //
+  // Chapter ranges: gallery-dl lists a series' chapters OLDEST first (it reverses the site's newest-first list),
+  // and chapters count as "child" items, so --chapter-range picks them. chapter-reverse=true flips the list to
+  // newest first. --post-range covers profiles and feeds, which list their newest posts first.
   var PRESETS = [
-    { id: 'cbz', title: 'Pack each gallery as one .cbz (comic file)', flag: '--cbz', group: 'pack',
+    { id: 'cbz', title: 'Pack each gallery as one .cbz (comic file)', flag: '--cbz', group: 'pack', common: true,
       desc: 'Every gallery/chapter becomes a single .cbz that comic readers (CDisplayEx, YACReader, Tachiyomi) open directly. Loose images are deleted afterwards.',
       rec: function (c) { return c.manga ? 'manga / comic site' : ''; },
       avoid: function (c) { return (c.booru || c.social) && !c.manga ? 'single-image posts, a .cbz per post is not useful' : ''; } },
-    { id: 'zip', title: 'Pack each gallery as one .zip', flag: '--zip', group: 'pack',
+    { id: 'newest', title: 'Only the newest 25 posts / chapters', flag: '--chapter-range 1-25 -o chapter-reverse=true --post-range 1-25',
+      group: 'range', common: true,
+      desc: 'The 25 newest chapters of a series (the highest chapter numbers on most sites), or the 25 newest posts of a profile or feed. For another number, change both 25s in the Command box.',
+      rec: function () { return ''; } },
+    { id: 'oldest', title: 'Only the oldest 25 posts / chapters', flag: '--chapter-range 1-25', group: 'range', common: true,
+      desc: 'The first 25 chapters of a series, to try a new series before downloading all of it. Change it in the Command box, e.g. 26-50 for the next ones.',
+      rec: function () { return ''; },
+      avoid: function (c) { return (c.booru || c.social) && !c.manga ? 'works on manga series only, not profiles or feeds' : ''; } },
+    { id: 'zip', title: 'Pack each gallery as one .zip', flag: '--zip', group: 'pack', common: true,
       desc: 'Same as .cbz but a normal ZIP archive. Use .cbz instead if you read them in a comic reader.',
       rec: function () { return ''; },
       avoid: function (c) { return c.booru ? 'single-image posts' : ''; } },
+    { id: 'rate', title: 'Limit download speed to 6 MB/s per task', flag: '--limit-rate 6M', common: true,
+      desc: 'Leaves bandwidth for other things (games, streaming). Remember several tasks can run at once.',
+      rec: function () { return ''; } },
     { id: 'archive', title: 'Remember what was downloaded', flag: '--download-archive archive.sqlite',
-      desc: 'Records every finished gallery so later runs skip it, even after you move the files away. Needed for Retry failed and clean Stop.',
+      desc: 'Records every finished gallery so later runs skip it, even after you move the files away. Needed for Retry failed and clean Stop. New tasks start with it.',
       rec: function (c) { return c.urls ? 'always useful' : ''; } },
     { id: 'sleepreq', title: 'Go slow: 1-2 s between page requests', flag: '--sleep-request 1.0-2.0',
       desc: 'Fewer "429 Too Many Requests" blocks on sites that rate-limit. Slightly slower per gallery.',
@@ -56,9 +73,6 @@
       desc: 'For repeat/scheduled runs of a profile, tag or feed: once it reaches files you already have, it moves on instead of scanning everything again.',
       rec: function (c) { return c.recurring ? 'recurring schedule' : ((c.booru || c.social) ? 'profiles / tags / feeds' : ''); },
       avoid: function (c) { return c.manga && !c.recurring ? 'could skip new chapters in the middle of a series' : ''; } },
-    { id: 'range', title: 'Only the newest 50 posts / chapters', flag: '--post-range 1-50',
-      desc: 'Limits each URL to its first 50 posts (or chapters on manga sites). Change the numbers in the Command box, e.g. 1-10.',
-      rec: function () { return ''; } },
     { id: 'tags', title: 'Save the tags of every image (.txt)', flag: '--write-tags',
       desc: 'A .txt next to each image listing its tags, handy for searching or AI training datasets.',
       rec: function (c) { return c.booru ? 'booru site with tags' : ''; } },
@@ -74,9 +88,6 @@
     { id: 'browser', title: 'Use your Opera login cookies automatically', flag: '--cookies-from-browser opera',
       desc: 'Reads cookies straight from Opera instead of a cookies.txt. Opera may need to be closed; if it fails, export a cookies.txt and use "Use cookies" instead.',
       rec: function (c) { return c.loginUrl ? 'favourites / bookmarks need your login' : (c.login ? 'this site needs a login' : ''); } },
-    { id: 'rate', title: 'Limit download speed to 5 MB/s per task', flag: '--limit-rate 5M',
-      desc: 'Leaves bandwidth for other things (games, streaming). Remember several tasks can run at once.',
-      rec: function () { return ''; } },
     { id: 'errfile', title: 'Keep a list of URLs that failed', flag: '--error-file failed.txt',
       desc: 'Writes every URL that ended with an error to failed.txt in the task folder (the Retry failed button works without it).',
       rec: function () { return ''; } }
@@ -120,23 +131,26 @@
     return cmd.replace(new RegExp('\\s*' + esc + '(?=\\s|$)', 'g'), '');
   }
 
+  function byId(id) { return PRESETS.filter(function (p) { return p.id === id; })[0]; }
+
   function mount(box, opts) {
-    var KEY = 'ssr-presets-open';
+    var KEY = 'ssr-advanced-open';
     var urls = [], ctx = context([], false);
     box.innerHTML =
-      '<div class="cp-head">' +
+      '<div class="cp-head"><span class="sw-label">Common options</span><span class="cp-hint"></span></div>' +
+      '<div class="cp-sites"></div><div class="cp-list cp-common"></div>' +
+      '<div class="cp-head mt-2">' +
       '<label class="sw"><input type="checkbox" class="cp-toggle"><span class="sw-track" aria-hidden="true"></span>' +
-      '<span class="sw-label">Common options</span></label>' +
-      '<span class="cp-hint"></span></div>' +
-      '<div class="cp-body" hidden><div class="cp-sites"></div><div class="cp-list"></div></div>';
+      '<span class="sw-label">Advanced options</span></label></div>' +
+      '<div class="cp-body" hidden><div class="cp-list cp-advanced"></div></div>';
     var tog = box.querySelector('.cp-toggle'), body = box.querySelector('.cp-body');
-    var list = box.querySelector('.cp-list'), sites = box.querySelector('.cp-sites'), hint = box.querySelector('.cp-hint');
+    var lists = { common: box.querySelector('.cp-common'), advanced: box.querySelector('.cp-advanced') };
+    var sites = box.querySelector('.cp-sites'), hint = box.querySelector('.cp-hint');
     try { tog.checked = localStorage.getItem(KEY) === '1'; } catch (e) {}
     body.hidden = !tog.checked;
     tog.addEventListener('change', function () {
       body.hidden = !tog.checked;
       try { localStorage.setItem(KEY, tog.checked ? '1' : '0'); } catch (e) {}
-      if (tog.checked) refresh();
     });
 
     function setCmd(v) {
@@ -147,23 +161,28 @@
       if (opts.onChange) opts.onChange(v);
     }
 
+    // One option row: the Add/Added button, its title with any Recommended / Not useful tags, the flag and what it does.
+    function itemHtml(p, cmd) {
+      var on = has(cmd, p.flag), rec = p.rec(ctx), avoid = p.avoid ? p.avoid(ctx) : '';
+      return '<div class="cp-item' + (on ? ' on' : '') + (rec ? ' rec' : '') + (avoid ? ' avoid' : '') + '">' +
+        '<button type="button" class="cp-btn" data-id="' + p.id + '" aria-pressed="' + on + '">' + (on ? '&#10003; Added' : '+ Add') + '</button>' +
+        '<div class="cp-txt"><div class="cp-title">' + p.title +
+        (rec ? ' <span class="cp-tag rec">Recommended: ' + rec + '</span>' : '') +
+        (avoid ? ' <span class="cp-tag avoid">Not useful here: ' + avoid + '</span>' : '') + '</div>' +
+        '<code class="cp-flag" data-id="' + p.id + '"></code><div class="cp-desc">' + p.desc + '</div></div></div>';
+    }
+
     function render() {
-      var cmd = opts.cmd.value, recN = 0, html = '';
+      var cmd = opts.cmd.value, recN = 0, html = { common: '', advanced: '' };
       PRESETS.forEach(function (p) {
-        var on = has(cmd, p.flag), rec = p.rec(ctx), avoid = p.avoid ? p.avoid(ctx) : '';
-        if (rec && !on) recN++;
-        html += '<div class="cp-item' + (on ? ' on' : '') + (rec ? ' rec' : '') + (avoid ? ' avoid' : '') + '">' +
-          '<button type="button" class="cp-btn" data-id="' + p.id + '" aria-pressed="' + on + '">' + (on ? '&#10003; Added' : '+ Add') + '</button>' +
-          '<div class="cp-txt"><div class="cp-title">' + p.title +
-          (rec ? ' <span class="cp-tag rec">Recommended: ' + rec + '</span>' : '') +
-          (avoid ? ' <span class="cp-tag avoid">Not useful here: ' + avoid + '</span>' : '') + '</div>' +
-          '<code class="cp-flag"></code><div class="cp-desc">' + p.desc + '</div></div></div>';
+        if (p.rec(ctx) && !has(cmd, p.flag)) recN++;
+        html[p.common ? 'common' : 'advanced'] += itemHtml(p, cmd);
       });
-      list.innerHTML = html;
-      list.querySelectorAll('.cp-flag').forEach(function (el, i) { el.textContent = PRESETS[i].flag; });
-      list.querySelectorAll('.cp-btn').forEach(function (b) {
+      Object.keys(lists).forEach(function (k) { lists[k].innerHTML = html[k]; });
+      box.querySelectorAll('.cp-flag').forEach(function (el) { el.textContent = byId(el.dataset.id).flag; });
+      box.querySelectorAll('.cp-btn').forEach(function (b) {
         b.addEventListener('click', function () {
-          var p = PRESETS.filter(function (x) { return x.id === b.dataset.id; })[0], cmd = opts.cmd.value;
+          var p = byId(b.dataset.id), cmd = opts.cmd.value;
           if (has(cmd, p.flag)) cmd = remove(cmd, p.flag);
           else {
             if (p.group) PRESETS.forEach(function (o) { if (o.group === p.group && o !== p) cmd = remove(cmd, o.flag); });
@@ -191,7 +210,7 @@
       });
     }
 
-    opts.cmd.addEventListener('input', function () { if (!body.hidden) render(); });
+    opts.cmd.addEventListener('input', render);
     box.addEventListener('presets:refresh', refresh);
     refresh();
     return { refresh: refresh };

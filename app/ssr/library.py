@@ -106,6 +106,9 @@ def _save_thumb(archive: str) -> None:
         pass
 
 
+_BAD_NAME_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')   # characters Windows doesn't allow in file names
+
+
 def _series_file_name(pack_name: str, meta: dict) -> str:
     """New name for a chapter of a series: 'c001.cbz' -> 'Series Name c001.cbz'.
 
@@ -116,6 +119,22 @@ def _series_file_name(pack_name: str, meta: dict) -> str:
     if not series or meta.get("chapter") in (None, "") or pack_name.lower().startswith(series.lower()):
         return ""
     return f"{series} {pack_name}"
+
+
+def _rename_chapter(archive: str, meta: dict) -> str:
+    """Give a chapter's archive its series name ('c001.cbz' -> 'Series c001.cbz'). Returns the new path, or ''
+    when there is nothing to do, the new name is already taken (never overwrites) or the rename fails."""
+    new_name = _series_file_name(os.path.basename(archive), meta)
+    if not new_name:
+        return ""
+    new = os.path.join(os.path.dirname(archive), new_name)
+    try:
+        if not os.path.exists(_long_path(new)):
+            os.rename(_long_path(archive), _long_path(new))
+            return new
+    except OSError:
+        log.warning("Could not rename %s to %s", archive, new_name, exc_info=True)
+    return ""
 
 
 def _add_comicinfo(task_folder: str) -> dict:
@@ -151,15 +170,9 @@ def _add_comicinfo(task_folder: str) -> dict:
                 _put_comicinfo(archive, _comicinfo_xml(meta, it.get("url") or "", it.get("files") or 0))
             except (OSError, zipfile.BadZipFile):
                 log.warning("Could not add ComicInfo.xml to %s", archive, exc_info=True)
-        new_name = _series_file_name(pack["name"], meta) if done and settings.get("series_names") else ""
-        if new_name:
-            new = os.path.join(os.path.dirname(archive), new_name)
-            try:
-                if not os.path.exists(_long_path(new)):   # never overwrite an existing file
-                    os.rename(_long_path(archive), _long_path(new))
-                    renamed[archive] = new
-            except OSError:
-                log.warning("Could not rename %s to %s", archive, new_name, exc_info=True)
+        new = _rename_chapter(archive, meta) if done and settings.get("series_names") else ""
+        if new:
+            renamed[archive] = new
         if archive or it.get("status") in ("skipped", "empty"):
             try:   # the folder only held info.json (files are in the archive, or were skipped)
                 os.remove(_long_path(info))
@@ -232,7 +245,6 @@ ORGANISE_RETRY_DAYS = 30            # a gallery the site no longer has is retrie
 ORGANISE_GAP_S = 2.0                # pause between site lookups (some sites rate-limit hard)
 _ORG_LOCK = threading.Lock()
 _ORG_JOB = {"running": False, "step": "", "done": 0, "total": 0, "tagged": 0, "moved": 0, "failed": 0, "last": ""}
-_BAD_NAME_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
 
 def _comicinfo_read(archive: str) -> dict:
