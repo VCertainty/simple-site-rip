@@ -34,7 +34,7 @@ The **? Tips** switch in the top bar turns those tips on and off.
 | Common options | 5 ready-made options, always shown: .cbz, newest 25, oldest 25, .zip, 6 MB/s limit. 11 more under *Advanced options*. *Recommended* ones suit the sites in your URLs, *Not useful here* ones don't | |
 
 - **Newest / oldest 25:** gallery-dl lists a series' chapters oldest first. *Oldest 25* takes chapters 1-25
-  in that order (`--chapter-range 1-25`); *Newest 25* turns the list round first (`-o chapter-reverse=true`).
+  in that order (`--chapter-range 1-25 -o chapter-reverse=false`); *Newest 25* turns the list round first (`-o chapter-reverse=true`).
   On profiles and feeds, which list newest first, *Newest 25* takes the 25 newest posts (`--post-range 1-25`).
 - New tasks start with `--download-archive archive.sqlite`, so later runs skip what was already downloaded.
 - **Duplicate check:** when you save a task, you're told if any of its URLs are already in another task.

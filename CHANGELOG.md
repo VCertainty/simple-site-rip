@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.5.1
 - **Easier schedules.** *Recurring* now has a Time box (24-hour, 15:00 to start with), M T W T F S S day boxes
   and Daily / Weekly / Monthly (Monthly = the first ticked weekday of each month). *Custom* still takes a cron
   schedule, and a task with a schedule the boxes can't show opens in Custom.

@@ -46,7 +46,9 @@
       group: 'range', common: true,
       desc: 'The 25 newest chapters of a series (the highest chapter numbers on most sites), or the 25 newest posts of a profile or feed. For another number, change both 25s in the Command box.',
       rec: function () { return ''; } },
-    { id: 'oldest', title: 'Only the oldest 25 posts / chapters', flag: '--chapter-range 1-25', group: 'range', common: true,
+    // chapter-reverse=false is gallery-dl's default; it is spelled out so this flag is never part of 'newest'
+    // (otherwise 'newest' would also show as Added here, and removing one would break the other).
+    { id: 'oldest', title: 'Only the oldest 25 posts / chapters', flag: '--chapter-range 1-25 -o chapter-reverse=false', group: 'range', common: true,
       desc: 'The first 25 chapters of a series, to try a new series before downloading all of it. Change it in the Command box, e.g. 26-50 for the next ones.',
       rec: function () { return ''; },
       avoid: function (c) { return (c.booru || c.social) && !c.manga ? 'works on manga series only, not profiles or feeds' : ''; } },

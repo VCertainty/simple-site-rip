@@ -94,7 +94,7 @@ is an example.
   | `config.js`, `config-editor.js` | Config tabs, tool/config updates, OAuth; the JSON editor (CodeMirror) |
   | `forms.js` | keeps unsaved form entries as drafts in the browser, plus the Reset buttons |
   | `help.js` | the hover tip on every button (a list of `[selector, …, text]` entries) |
-  | `cmdpresets.js` | "Common options" under the Command box, with recommendations per site |
+  | `cmdpresets.js` | the 5 "Common options" and the "Advanced options" under the Command box, with recommendations per site |
   | `notify.js` | the bell and the warning bar |
   | `common.js` | theme switch, toasts, CSRF token on forms |
   | `app.css`, `ux.css` | styles; `vendor/` holds Bootstrap and a local CodeMirror bundle (no CDN) |

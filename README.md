@@ -38,15 +38,21 @@ New to this? The **[step-by-step setup guide](docs/SETUP-GUIDE.md)** walks throu
 | Task details: live progress and results | A new task with suggested options |
 |---|---|
 | ![Task details](docs/images/task-details.png) | ![New task](docs/images/new-task.png) |
-| **Settings** | **Run report (Stats)** |
-| ![Settings](docs/images/config.png) | ![Stats](docs/images/stats.png) |
-| **Today: everything downloaded today** | **On a phone** |
-| ![Today](docs/images/today.png) | <img src="docs/images/phone.png" width="300" alt="Phone view"> |
+| **Scheduling: time, days, daily / weekly / monthly** | **Run report (Stats)** |
+| ![Scheduling](docs/images/schedule.png) | ![Stats](docs/images/stats.png) |
+| **Settings (Task Scheduler)** | **Today: everything downloaded today** |
+| ![Settings](docs/images/config.png) | ![Today](docs/images/today.png) |
+| **On a phone** | |
+| <img src="docs/images/phone.png" width="300" alt="Phone view"> | |
 
 ## Features at a glance
 
-- **Tasks** - save a list of links plus options once, run it any time or on a schedule: pick a time, the days,
-  and daily, weekly or monthly.
+- **Tasks** - save a list of links plus options once, then run it any time with one click.
+- **Scheduling** - let a task run by itself: pick a time (24-hour), tick the days (M T W T F S S) and choose
+  daily, weekly or monthly, e.g. new chapters every Saturday at 15:00, or the first Sunday of each month.
+  Anything else (every 30 minutes, every 6 hours) can be typed as a cron schedule.
+- **Quick options** - the 5 options most people need (comic file, newest or oldest 25 chapters, zip, speed
+  limit) are one click away under the command; more are under *Advanced options*.
 - **Live progress** - one line per link: what was saved, skipped or failed, with times, sizes and a progress donut.
 - **Retry failed** - re-run only the links that had errors. **Stop** cleans up half-finished galleries.
 - **Run reports** - when each run started and finished, how many images, total size, speed, and every gallery.
