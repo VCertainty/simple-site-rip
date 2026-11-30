@@ -126,6 +126,16 @@ terms of the websites you download from.
 
 ## For developers
 
-Run from source: clone the repository and double-click `Start Simple Site Rip.bat` - the first start downloads a
-portable Python into `python\` (checksum-verified) and installs `requirements.txt`. Build the release zip with
-`python\python.exe tools\make-release.py --version X.Y.Z`. How it works inside: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md).
+Want to read the code, change it or build your own version? Start with the
+**[developer guide](docs/HOW-IT-WORKS.md)**. It has a map of the code, a glossary, step-by-step recipes for
+common changes, and notes on the Windows-only parts if you want to run it on Linux or macOS.
+
+- **Layout:** `start.py` starts the server. `app/app.py` is the short entry point, and the code is in
+  `app/ssr/`, one module per area (task engine, web pages, reading library and so on). The pages are in
+  `app/templates/` and the browser code is in `app/static/`. Every function has a docstring.
+- **Run from source:** clone the repository and double-click `Start Simple Site Rip.bat`. The first start
+  downloads a portable Python into `python\` (checksum-verified) and installs `requirements.txt`.
+  Or, with your own Python 3.12+: `pip install -r requirements.txt`, then `python start.py`.
+- **Tests:** `pip install -r requirements-dev.txt`, then `python -m pytest`. About 40 tests take a few
+  seconds, need no internet and never touch your real tasks or settings.
+- **Build the release zip:** `python\python.exe tools\make-release.py --version X.Y.Z`.

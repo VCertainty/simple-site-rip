@@ -7,6 +7,8 @@ A guide to reading and changing the code. You only need basic Python and HTML to
 Simple Site Rip is a small **Flask** web app that runs **gallery-dl** for you. The logic is in the package
 **`app/ssr/`**, one module per area, and every function has a short docstring saying what it does.
 
+New to some of the words? See [Words used in this guide](#words-used-in-this-guide).
+
 A good reading order:
 1. This page, top to bottom (about 10 minutes).
 2. The [map of the code](#map-of-the-code) below. Each module starts with a docstring saying what's in it,
@@ -40,6 +42,31 @@ your tasks or settings. What they cover:
 
 When you fix a bug, add a test that fails without the fix. `test_files_from_other_sites_are_left_alone`
 is an example.
+
+## Words used in this guide
+| Word | Meaning |
+|---|---|
+| **gallery-dl** | the command-line downloader that does all the real work. This app saves its commands, runs them and reads their output |
+| **task** | a saved job: a list of URLs plus a gallery-dl command, kept as a folder (see [A task on disk](#a-task-on-disk)) |
+| **slug** | a task's folder name: its display name made safe for folders and URLs (`My Task!` -> `my-task`, see `slugify`) |
+| **Flask** | the Python web framework: a function marked `@app.route("/path")` answers that web address |
+| **Jinja** | the template language for the HTML pages in `app/templates/` (`{{ value }}`, `{% if %}`) |
+| **waitress** | the web server that `start.py` runs the Flask app in |
+| **APScheduler** | the library that runs functions on a timer in the background (schedules, guards, clean-up) |
+| **cron** | the 5-part schedule text used for tasks: minute, hour, day of month, month, day of week. `0 4 * * 0` = 4:00 am every Sunday, `*/30 * * * *` = every 30 minutes |
+| **CSRF token** | a random value every form and POST must send back. It stops another website from pressing this app's buttons in your browser |
+| **cookies / Netscape cookies.txt** | your login for a site, exported from a browser. `cookies.txt` is the plain-text format browsers and gallery-dl share |
+| **OAuth** | signing in on the site's own page and giving gallery-dl a token, instead of giving it your password or cookies |
+| **download archive** | gallery-dl's small database (`archive.sqlite`) of files it already has, so a re-run skips them |
+| **info.json** | a file of gallery details (title, artist, tags) that gallery-dl writes with `--write-info-json` |
+| **.cbz** | a comic: a plain .zip of images. **ComicInfo.xml** inside it holds the title, artist and tags that comic readers show |
+| **extractor** | gallery-dl's code for one website. Custom ones go in `config/extractors/` |
+| **.jsonl** | "JSON lines": one JSON record per line, so new records can be added without rewriting the file |
+| **`%APPDIR%`** | a placeholder saved in task commands instead of the app's folder, so the whole folder can move to another drive or PC |
+| **portable** | everything (Python, settings, tasks, caches) stays inside one folder; nothing is installed into Windows |
+| **directory junction** | a Windows folder shortcut that programs follow as if it were the real folder |
+| **SHA-256** | a fingerprint of a file, used to check a download wasn't damaged or swapped |
+| **Kavita** | a separate, optional comic-reader web app that this app can install and start |
 
 ## Pieces
 - **`start.py`** sets environment variables so everything stays inside the folder (`CONFIG_DIR`, `TASKS_DIR`,
@@ -218,6 +245,61 @@ All POSTs need the CSRF token: it's in `<meta name="csrf-token">`, and JSON call
   refuses to package the app if certain names appear in its files.
 - **Every function gets a docstring**, a one-line summary of what it does. Add a comment where the *why*
   isn't obvious.
+
+## Common changes (recipes)
+Copy an existing example each time. The code is deliberately repetitive, so there's almost always one to copy.
+
+**Add a setting** (example: the stall watchdog, `watchdog.json`)
+1. *Store it:* a defaults dict plus a `_..._settings()` helper that reads `config/<name>.json` over those
+   defaults. Copy `_WATCHDOG_DEFAULTS` and `_watchdog_settings()` in `engine.py`.
+2. *Show it:* `config_page()` in `routes_config.py` passes values into `render_template("config.html", ...)`.
+   Add your value there, then add the input to the right tab of `templates/config.html`, inside a form with a
+   hidden `<input name="action" value="...">`. The CSRF token is added to forms for you (`common.js`).
+3. *Save it:* add an `elif action == "...":` branch to the POST part of `config_page()`. Clamp numbers to a
+   sensible range like the branches around it, then `write_text(FILE, json.dumps(...))`.
+4. Add a hover tip in `static/help.js`, and a test in `tests/`.
+
+**Add a page or API**
+- Put the function in the matching `routes_*.py` module, with `@app.route("/your/path")` above it.
+  Return `render_template("your.html", ...)` for a page (extend `base.html`) or `jsonify({...})` for data.
+- A brand-new module (say `routes_stats.py`) must be imported in `app/app.py`, or its pages won't exist.
+  `routes_quick.py` is the smallest one to copy.
+- Use POST for anything that changes something; the CSRF check then applies automatically.
+
+**Add a background job**
+- Write the function in the module it belongs to, then register it in `_startup()` (`startup.py`):
+  `_scheduler.add_job(your_function, "interval", minutes=10, id="your_job", replace_existing=True)`.
+- Catch and log errors inside the job (see the `try` / `except Exception` in `_organise_library`, `library.py`). An exception there only reaches the log,
+  so nobody would see it. `_add_message()` puts a problem in the bell.
+
+**Use another downloader instead of gallery-dl**
+- A task's command is just text in `command.txt`. `run_task_background()` (`engine.py`) runs it and streams
+  the output, so any command-line program works. Progress and the run timeline come from reading
+  gallery-dl's output in `logparse.py` (`_EVENT_RE`, `_parse_run`): that's the part you'd rewrite.
+
+**Rename or rebrand it**
+- The name is `APP_NAME` in `common.py`, used on the pages, in logs and in notifications. The version is
+  `APP_VERSION` next to it.
+- The default port 8088 is in `start.py` (or put a number in `config/port.txt`).
+- The logo and icons are `static/logo.svg` and `static/icon-*.png`; the name used when installed to a phone's
+  home screen is in `static/manifest.json`.
+- Keep `LICENSE`, `LICENSES/` and `THIRD-PARTY-NOTICES.txt` with any copy (see the README's licence section).
+
+## Windows-only parts (for Linux or macOS)
+The app is written for Windows, but most of it is plain Python. Windows-only calls are guarded with
+`if os.name == "nt"`, so they are skipped elsewhere rather than crashing. What you'd need to change or replace:
+
+| Part | Where | On Linux / macOS |
+|---|---|---|
+| First-start set-up and launcher | `setup/setup.ps1`, `Start Simple Site Rip.bat` | install `requirements.txt` yourself (Python 3.12+), then `python start.py` |
+| Stopping a run | `taskkill` in `engine.py` (`_stop_task`) and `routes_quick.py` | only the main process is ended; to end its child processes too, start it in its own process group and kill the group |
+| Hidden console windows | `CREATE_NO_WINDOW` in `common.py` | not needed (it's 0 there) |
+| Keep the PC awake | `_keep_awake` in `engine.py` (`SetThreadExecutionState`) | does nothing; use `systemd-inhibit` or `caffeinate` |
+| Start with Windows | `startup.py` (a `.cmd` in the Startup folder) | hidden on the page; use a systemd service, cron `@reboot` or a launchd agent |
+| Very long paths | `_long_path` in `logparse.py` (the `\\?\` prefix) | not needed |
+| Import cookies from a browser | the `_BROWSERS` profile paths in `routes_logins.py` (`%LOCALAPPDATA%`) | change the paths (for example `~/.config/google-chrome`) |
+| Kavita install | `kavita.py`: downloads `kavita-win-x64`, checks it with PowerShell, links folders with `mklink /J` | pick the Linux/macOS download, check it with `hashlib`, use a symlink, or run Kavita yourself and enter its URL and API key |
+| Release build | `tools/make-release.py` (Windows portable Python) | not needed; run from source |
 
 ## Building a release
 ```
