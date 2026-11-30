@@ -1,6 +1,6 @@
 """Shared test set-up.
 
-Importing app.py starts the app's background jobs, so before the import every folder it uses (config,
+Importing app.py (the entry point) starts the app's background jobs, so before the import every folder it uses (config,
 tasks, downloads, and even the Windows user folder used for "Start with Windows") is pointed at a
 temporary directory. The tests can never touch a real install.
 
@@ -22,9 +22,10 @@ for name, sub in (("SSR_ROOT", ""), ("CONFIG_DIR", "config"), ("TASKS_DIR", "tas
     os.environ[name] = path.replace("\\", "/").rstrip("/")
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "app"))
-import app as ssr  # noqa: E402  (must come after the environment is set)
+import app  # noqa: E402,F401  (must come after the environment is set; builds the app and starts its jobs)
+from ssr import engine, library as lib  # noqa: E402
 
-ssr._scheduler.shutdown(wait=False)   # no background jobs while testing
+engine._scheduler.shutdown(wait=False)   # no background jobs while testing
 
 
 @pytest.fixture
@@ -36,13 +37,13 @@ def library(tmp_path, monkeypatch):
     def write_settings(**extra):
         s = {"comicinfo": True, "comics_folder": str(comics).replace("\\", "/")}
         s.update(extra)
-        with open(ssr.LIBRARY_FILE, "w", encoding="utf-8") as f:
+        with open(lib.LIBRARY_FILE, "w", encoding="utf-8") as f:
             json.dump(s, f)
 
     write_settings()
-    monkeypatch.setattr(ssr, "ORGANISE_GAP_S", 0)
+    monkeypatch.setattr(lib, "ORGANISE_GAP_S", 0)
     yield comics, write_settings
-    os.remove(ssr.LIBRARY_FILE)
+    os.remove(lib.LIBRARY_FILE)
 
 
 def make_cbz(path, comicinfo=None, pages=("site_1_001.jpg", "site_1_002.jpg")):

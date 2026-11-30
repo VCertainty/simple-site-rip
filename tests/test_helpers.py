@@ -1,56 +1,56 @@
 """Small pure helpers: names, command lines, portable paths, durations, safe UI values."""
-from conftest import ssr
+from ssr import common, library as lib, logparse, web
 
 
 def test_slugify_makes_safe_folder_names():
-    assert ssr.slugify("My Art Feed!") == "my-art-feed"
-    assert ssr.slugify("   ") == "task"
-    assert len(ssr.slugify("x" * 200)) == 80
+    assert common.slugify("My Art Feed!") == "my-art-feed"
+    assert common.slugify("   ") == "task"
+    assert len(common.slugify("x" * 200)) == 80
 
 
 def test_is_valid_slug_blocks_path_tricks():
-    assert ssr.is_valid_slug("my-task.2")
+    assert common.is_valid_slug("my-task.2")
     for bad in ("", "..", "a/../b", "../etc", "C:\\x", "-starts-with-dash", "UPPER"):
-        assert not ssr.is_valid_slug(bad), bad
+        assert not common.is_valid_slug(bad), bad
 
 
 def test_flag_value_reads_both_spellings():
     parts = ["gallery-dl", "-d", "D:/out", "--input-file=urls.txt"]
-    assert ssr._flag_value(parts, ("-d", "--destination")) == "D:/out"
-    assert ssr._flag_value(parts, ("-i", "--input-file")) == "urls.txt"
-    assert ssr._flag_value(parts, ("--cbz",)) is None
+    assert logparse._flag_value(parts, ("-d", "--destination")) == "D:/out"
+    assert logparse._flag_value(parts, ("-i", "--input-file")) == "urls.txt"
+    assert logparse._flag_value(parts, ("--cbz",)) is None
 
 
 def test_strip_flag_removes_flag_and_value():
     parts = ["gallery-dl", "--destination", "X", "--zip", "--destination=Y", "url"]
-    assert ssr._strip_flag(parts, ("-d", "--destination")) == ["gallery-dl", "--zip", "url"]
+    assert logparse._strip_flag(parts, ("-d", "--destination")) == ["gallery-dl", "--zip", "url"]
 
 
 def test_split_cmd_survives_unbalanced_quotes():
-    assert ssr._split_cmd('gallery-dl -d "My Folder" url') == ["gallery-dl", "-d", "My Folder", "url"]
-    assert ssr._split_cmd('gallery-dl "unclosed url') == ["gallery-dl", '"unclosed', "url"]
+    assert logparse._split_cmd('gallery-dl -d "My Folder" url') == ["gallery-dl", "-d", "My Folder", "url"]
+    assert logparse._split_cmd('gallery-dl "unclosed url') == ["gallery-dl", '"unclosed', "url"]
 
 
 def test_portable_paths_round_trip():
-    inside = ssr.APP_ROOT + "/downloads/art"
-    stored = ssr._to_portable(inside)
+    inside = common.APP_ROOT + "/downloads/art"
+    stored = common._to_portable(inside)
     assert stored == "%APPDIR%/downloads/art"
-    assert ssr._expand_root(stored) == inside
-    assert ssr._to_portable("Z:/elsewhere") == "Z:/elsewhere"   # outside the app folder: left alone
+    assert common._expand_root(stored) == inside
+    assert common._to_portable("Z:/elsewhere") == "Z:/elsewhere"   # outside the app folder: left alone
 
 
 def test_fmt_duration():
-    assert [ssr._fmt_duration(s) for s in (5, 125, 7380)] == ["5s", "2m", "2h 3m"]
+    assert [logparse._fmt_duration(s) for s in (5, 125, 7380)] == ["5s", "2m", "2h 3m"]
 
 
 def test_as_list():
-    assert ssr._as_list(None) == [] and ssr._as_list("a") == ["a"] and ssr._as_list(["a", 1]) == ["a", "1"]
+    assert lib._as_list(None) == [] and lib._as_list("a") == ["a"] and lib._as_list(["a", 1]) == ["a", "1"]
 
 
 def test_ui_clean_rejects_values_that_could_break_out_of_css():
-    s = ssr._ui_clean({"font": "custom", "font_custom": "x;}</style><script>", "text_on": "1",
+    s = web._ui_clean({"font": "custom", "font_custom": "x;}</style><script>", "text_on": "1",
                        "text": "red;background:url(x)", "scale": "999", "corners": "evil"})
     assert "font" not in s and "text" not in s and "corners" not in s
     assert s["scale"] == 140   # clamped
-    ok = ssr._ui_clean({"text_on": "1", "text": "#AABBCC", "font": "Arial"})
+    ok = web._ui_clean({"text_on": "1", "text": "#AABBCC", "font": "Arial"})
     assert ok == {"text": "#aabbcc", "font": "Arial"}

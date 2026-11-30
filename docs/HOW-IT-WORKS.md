@@ -4,14 +4,15 @@ A guide to reading and changing the code. You only need basic Python and HTML to
 
 ## Start here
 
-Simple Site Rip is a small **Flask** web app that runs **gallery-dl** for you. Nearly all the logic is in one
-file, **`app/app.py`**, and every function in it has a short docstring saying what it does.
+Simple Site Rip is a small **Flask** web app that runs **gallery-dl** for you. The logic is in the package
+**`app/ssr/`**, one module per area, and every function has a short docstring saying what it does.
 
 A good reading order:
 1. This page, top to bottom (about 10 minutes).
-2. In `app/app.py`, read the section headings first: search for `# ──`. Each heading is a feature, listed
-   in the [map below](#map-of-appapp-py).
-3. Then follow one task run: `_start_task()` -> `run_task_background()` -> `_parse_run()`.
+2. The [map of the code](#map-of-the-code) below. Each module starts with a docstring saying what's in it,
+   and inside a module the `# ──` headings mark each feature.
+3. Then follow one task run: `_start_task()` -> `run_task_background()` (both in `engine.py`) ->
+   `_parse_run()` (`logparse.py`).
 
 ### Run it from the source code
 ```
@@ -44,7 +45,9 @@ is an example.
 - **`start.py`** sets environment variables so everything stays inside the folder (`CONFIG_DIR`, `TASKS_DIR`,
   `DOWNLOADS_DIR`, caches). It also writes a first config, rewrites stored paths for the current location,
   updates gallery-dl / yt-dlp when online, then serves the app with **waitress** on `127.0.0.1:<port>`.
-- **`app/app.py`** is the whole server: pages, the task runner, schedules, the reading library and settings.
+- **`app/app.py`** is the entry point (a few lines): it builds the app from `app/ssr/`, registers the pages
+  and starts the background jobs. `start.py` does `from app import app`.
+- **`app/ssr/`** is the server itself: pages, the task runner, schedules, the reading library and settings.
 - **`app/templates/`** holds the Jinja pages:
   - `base.html`: the top bar, bell and theme; every page extends it.
   - `tasks.html`: the main Tasks page.
@@ -70,34 +73,32 @@ is an example.
   browser libraries (`vendor-licenses/`).
 - **`setup/setup.ps1`**: the first-start set-up that downloads the portable Python.
 
-## Map of `app/app.py`
-Line numbers change, so search for the heading text.
+## Map of the code
+Modules only import from modules above them in this table, so there are no import loops. Line numbers
+change, so search for the `# ──` heading text inside a module.
 
-| Section heading (`# ── …`) | What's there |
+| Module (`app/ssr/`) | What's there |
 |---|---|
-| Optional password | sign-in check before every request (`_require_password`), `/login` |
-| Personal look | Config > UI: saved look (`ui.json`) -> CSS (`_ui_css`), with only safe values allowed (`_ui_clean`) |
-| Small file helpers | `read_text`, `write_text`, folder names (`slugify`), reading the end of a log |
-| Portable paths | `%APPDIR%` in stored paths, so the folder can move between drives |
-| OAuth sites | where each site's shared login cache lives |
-| Task list | `_task_info` and `load_tasks`: a task is just a folder of small files (see below) |
-| How many tasks may run at once | a simple slot counter (`_acquire_slot` / `_release_slot`) |
-| Schedules | cron schedules through APScheduler |
-| Logs / Running a task | log rotation; **`run_task_background`**, the heart of the app |
-| Auto-retry / Watchdog | retrying failed URLs later; restarting stalled tasks; resuming after a restart |
-| Move finished galleries | "When finished, move to" |
-| Reading library | `ComicInfo.xml` inside each `.cbz` for comic readers |
-| Organise & tag | full tags from the source site, artist sub-folders, optional age rating |
-| Kavita | one-click install, start/stop and API calls for the optional comic reader |
-| Start with Windows / Keep the PC awake / Recycle bin / Duplicate URLs | small features |
-| Task helpers | command-line flag helpers, progress, failed URLs, cleaning up after Stop |
-| Low-disk guard / Notifications / Messages | stop on a full drive; ntfy/Discord; the bell (`_add_message`) |
-| Start / stop | `_start_task`, `_stop_task`, used by buttons, schedules, retries and guards |
-| Run tracking | `_parse_run`: the log becomes the per-gallery timeline (Details and Stats tabs) |
-| Debug log + troubleshooting bundle | the extra DEBUG log per run and the "Download Logs" .zip |
-| Import cookies from a browser | reading cookies from Chrome/Edge/Opera/Firefox profiles |
-| Pages / Task APIs / Quick download / Config page / OAuth sign-in | the web routes |
-| Start-up | `_startup()`: clears old locks and registers every background job |
+| `common.py` | paths and constants, `read_text` / `write_text`, folder names (`slugify`), `%APPDIR%` portable paths, where each OAuth site's login cache lives |
+| `messages.py` | the bell (`_add_message`) and phone notifications (ntfy / Discord, `_notify`) |
+| `logparse.py` | command-line flag helpers, progress, failed URLs, cleaning up after Stop; **`_parse_run`**: the log becomes the per-gallery timeline (Details and Stats tabs); newest downloaded files |
+| `library.py` | `ComicInfo.xml` inside each `.cbz`, cover thumbnails, Kavita rescans, and **Organise & tag** (full tags from the source site, artist sub-folders, optional age rating) |
+| `kavita.py` | one-click install, start/stop and API calls for the optional comic reader |
+| `engine.py` | the task list (`_task_info`, `load_tasks`), run slots, cron schedules, log rotation, **`run_task_background`** (the heart of the app), `_start_task` / `_stop_task`, auto-retry, the stall watchdog, the low-disk guard, "When finished, move to", keep-awake, the recycle bin. These all call each other, so they live together |
+| `troubleshoot.py` | the "Download Logs" troubleshooting .zip (logins removed) |
+| `web.py` | the Flask `app`, CSRF, the optional password (`_require_password`, `/login`), Config > UI look (`_ui_css`, with only safe values allowed by `_ui_clean`) |
+| `startup.py` | `_startup()`: clears old locks and registers every background job; "Start with Windows" |
+| `routes_tasks.py` | Tasks and Today pages, task buttons, bulk actions, logs, run timeline and reports, the bell API |
+| `routes_quick.py` | Quick Download |
+| `routes_logins.py` | importing cookies from Chrome/Edge/Opera/Firefox profiles; OAuth sign-in |
+| `routes_config.py` | the Config page (every tab, About and licence texts), tool/config updates, backup/restore |
+
+Two rules keep the split working:
+- `engine.py` changes three counters while running (`_task_max_concurrent`, `_tasks_running`,
+  `_tasks_queued`). Other modules read them as `engine._tasks_running` etc., never `from .engine import ...`,
+  which would copy the value once and never see it change.
+- The route modules all add pages to the one `app` from `web.py`, so `url_for("tasks")` etc. keep their plain
+  names. A new route module must be imported in `app/app.py` to be registered.
 
 ## A task on disk
 There's no database: each task is a folder of small files, so you can read or fix one with a text editor.
