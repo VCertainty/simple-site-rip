@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.3
+- No changes to how the app works. This release is about the code, for anyone who wants to read, change or
+  copy it:
+  - The code is split from one large `app/app.py` into the `app/ssr/` folder, one file per area (task engine,
+    web pages, reading library, Kavita, and so on). Every function has a short description.
+  - Automatic tests in the source code on GitHub (`tests/`, run with `python -m pytest`).
+  - A much fuller developer guide (`docs/HOW-IT-WORKS.md`): a map of the code, a glossary, recipes for common
+    changes and notes for running it on Linux or macOS.
+- Upgrading by copying files: replace the **whole** `app` folder (it now has an `ssr` folder inside), not just
+  `app.py`.
+
 ## 1.4.2
 - Config > **About** is now its own tab: version, credits and licences, with buttons to read this app's licence,
   the original project's licence and the third-party notices in the browser.

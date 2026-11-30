@@ -156,7 +156,7 @@ Already have Kavita? Skip the install and enter its address and API key (Kavita:
 SimpleSiteRip/
   Start Simple Site Rip.bat   start here
   start.py                    the launcher
-  app/                        the web interface
+  app/                        the web interface (the code is in app/ssr/, see docs/HOW-IT-WORKS.md)
   python/                     portable Python + gallery-dl, yt-dlp (created by setup in source checkouts)
   config/                     gallery-dl.conf, settings, custom site modules (config/extractors)
   tasks/<task>/               urls.txt, command.txt, cron.txt, logs, archive.sqlite, run reports
