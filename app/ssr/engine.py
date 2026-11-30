@@ -270,7 +270,10 @@ def run_task_background(task_folder: str, input_file: Optional[str] = None) -> N
                     parts[i] = "--input-file=" + input_file
             retry_note = f"{APP_NAME}: retrying {_count_file_lines(p(input_file))} failed URL(s) from {input_file}\n"
         if "gallery_dl" in parts[:3] or os.path.basename(parts[0]).lower().startswith("gallery-dl"):
-            if _library_settings().get("comicinfo") and ({"--cbz", "--zip"} & set(parts)) and "--write-info-json" not in parts:
+            # gallery-dl's info.json holds the details for ComicInfo.xml and the series name for chapter files.
+            lib = _library_settings()
+            if ((lib.get("comicinfo") or lib.get("series_names")) and ({"--cbz", "--zip"} & set(parts))
+                    and "--write-info-json" not in parts):
                 parts.insert(1 if "gallery_dl" not in parts[:3] else parts.index("gallery_dl") + 1, "--write-info-json")
             parts += ["-c", _debug_overlay(task_folder)]   # last, so it wins over gallery-dl.conf
 
@@ -349,12 +352,13 @@ def run_task_background(task_folder: str, input_file: Optional[str] = None) -> N
                 os.remove(p("stall_count.txt"))
             except OSError:
                 pass
+        renamed = {}
         try:
-            _add_comicinfo(task_folder)
+            renamed = _add_comicinfo(task_folder)   # also gives chapters their series name
         except Exception:
             log.warning("ComicInfo step failed for %s", task_folder, exc_info=True)
         if not was_stopped:
-            _move_finished(task_folder)
+            _move_finished(task_folder, renamed)
             _library_rescan()
         _maybe_auto_retry(task_folder, input_file, was_stopped)
     except Exception as exc:
@@ -484,25 +488,47 @@ def _resume_interrupted(slugs: list) -> None:
 
 
 # ── Move finished galleries ──────────────────────────────────────────────────
-def _move_finished(task_folder: str) -> None:
-    """After a run: move this run's completed galleries (packed file or folder) to the task's 'move to' folder."""
+def _moved_path(src: str, download_root: str) -> str:
+    """Where a finished item goes inside the "move to" folder, as a path relative to it.
+
+    Chapters of a series (<site>/<series>/<chapter>) keep their site and series folders, so a reader groups them
+    and two series' "c001" files can't clash. Single galleries (<site>/<gallery>) land loose in the top
+    folder, as they always have (Organise & tag picks up new arrivals there).
+    """
+    try:
+        rel = os.path.normpath(os.path.relpath(src, download_root))
+    except ValueError:   # a different drive than the download folder
+        return os.path.basename(src)
+    parts = rel.split(os.sep)
+    return rel if len(parts) >= 3 and parts[0] != ".." else os.path.basename(src)
+
+
+def _move_finished(task_folder: str, renamed: Optional[dict] = None) -> None:
+    """After a run: move this run's completed galleries (packed file or folder) to the task's 'move to' folder.
+    renamed: {old path: new path} for files the ComicInfo step renamed (chapters given their series name)."""
     target = _expand_root(read_text(os.path.join(task_folder, "move_to.txt")).strip())
     if not target:
         return
     run = _parse_run(task_folder)
     if not run:
         return
+    renamed = renamed or {}
+    download_root = _task_destination(read_text(os.path.join(task_folder, "command.txt")) or "")
     moved, problems = 0, []
     for it in run["items"]:
         if it.get("status") != "done" or not it.get("folder"):
             continue
         pack = it.get("pack") or {}
-        src = os.path.join(os.path.dirname(it["folder"]), pack["name"]) if pack.get("exists") else it["folder"]
+        packed = os.path.join(os.path.dirname(it["folder"]), pack["name"]) if pack.get("name") else ""
+        if packed in renamed:
+            src = renamed[packed]
+        else:
+            src = packed if pack.get("exists") else it["folder"]
         if not os.path.exists(src):
             continue
-        dest = os.path.join(target, os.path.basename(src))
+        dest = os.path.join(target, _moved_path(src, download_root))
         try:
-            os.makedirs(target, exist_ok=True)
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
             if os.path.exists(dest):
                 problems.append(f"{os.path.basename(src)} (already there)")
                 continue

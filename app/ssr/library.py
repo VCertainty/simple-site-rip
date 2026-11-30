@@ -20,7 +20,8 @@ from .logparse import _long_path, _parse_run
 
 # ── Reading library: ComicInfo.xml in each CBZ + rescan (Kavita) ────────────
 LIBRARY_FILE = os.path.join(CONFIG_ROOT, "library.json")
-_LIBRARY_DEFAULTS = {"comicinfo": True, "kavita_url": "", "kavita_key": ""}
+# series_names: give chapters of a series their series name ("c001.cbz" -> "Series Name c001.cbz").
+_LIBRARY_DEFAULTS = {"comicinfo": True, "series_names": True, "kavita_url": "", "kavita_key": ""}
 _LANG_CODES = {"english": "en", "japanese": "ja", "chinese": "zh", "korean": "ko", "spanish": "es", "french": "fr",
                "german": "de", "russian": "ru", "portuguese": "pt", "italian": "it", "thai": "th", "vietnamese": "vi"}
 
@@ -49,8 +50,12 @@ def _comicinfo_xml(meta: dict, url: str = "", pages: int = 0) -> str:
     from xml.sax.saxutils import escape
     title = str(meta.get("title") or meta.get("title_en") or meta.get("gallery_title") or meta.get("name") or "").strip()
     lang = str(meta.get("lang") or "").strip() or _LANG_CODES.get(str(meta.get("language") or "").lower(), "")
+    # A chapter of a series (manga sites) has "manga" and "chapter"; a single gallery only has a title.
+    series = str(meta.get("manga") or "").strip()
+    number = f"{meta['chapter']}{meta.get('chapter_minor') or ''}" if series and meta.get("chapter") not in (None, "") else ""
     fields = [
-        ("Series", _meta_from_filename(title)["title"] if title else ""), ("Title", title),
+        ("Series", series or (_meta_from_filename(title)["title"] if title else "")), ("Number", number),
+        ("Title", title),
         ("LocalizedSeries", str(meta.get("title_ja") or "").strip()),
         ("Writer", ", ".join(_as_list(meta.get("artist") or meta.get("author") or meta.get("artists")))),
         ("Penciller", ", ".join(_as_list(meta.get("artist") or meta.get("artists")))),
@@ -101,11 +106,29 @@ def _save_thumb(archive: str) -> None:
         pass
 
 
-def _add_comicinfo(task_folder: str) -> None:
-    """After a run: put ComicInfo.xml into each packed gallery, then remove the info.json gallery-dl left behind."""
+def _series_file_name(pack_name: str, meta: dict) -> str:
+    """New name for a chapter of a series: 'c001.cbz' -> 'Series Name c001.cbz'.
+
+    Uses the "manga" (series) field gallery-dl gives chapters on manga sites. Returns '' when there is nothing
+    to do: a single gallery (no series or chapter), or a name that already starts with the series.
+    """
+    series = _BAD_NAME_CHARS.sub("", str(meta.get("manga") or "")).strip(" .")   # Windows-safe file name
+    if not series or meta.get("chapter") in (None, "") or pack_name.lower().startswith(series.lower()):
+        return ""
+    return f"{series} {pack_name}"
+
+
+def _add_comicinfo(task_folder: str) -> dict:
+    """After a run: put ComicInfo.xml into each packed gallery, give chapters their series name (if that setting
+    is on), then remove the info.json gallery-dl left behind.
+
+    Returns {old path: new path} for every renamed file, so the "move to" step can still find them.
+    """
+    renamed = {}
     run = _parse_run(task_folder)
     if not run:
-        return
+        return renamed
+    settings = _library_settings()
     for it in run["items"]:
         folder = it.get("folder")
         if not folder:
@@ -115,14 +138,28 @@ def _add_comicinfo(task_folder: str) -> None:
             continue
         pack = it.get("pack") or {}
         archive = os.path.join(os.path.dirname(folder), pack["name"]) if pack.get("exists") else ""
-        if archive and it.get("status") == "done":
-            _save_thumb(archive)
-        if archive and it.get("status") == "done" and _library_settings().get("comicinfo"):
+        done = bool(archive) and it.get("status") == "done"
+        meta = {}
+        if done:
+            _save_thumb(archive)   # before any rename: the Today page finds covers by the original name
             try:
                 meta = json.loads(read_text(_long_path(info)) or "{}")
+            except ValueError:
+                log.warning("Unreadable info.json in %s", folder)
+        if done and settings.get("comicinfo"):
+            try:
                 _put_comicinfo(archive, _comicinfo_xml(meta, it.get("url") or "", it.get("files") or 0))
-            except (OSError, ValueError, zipfile.BadZipFile):
+            except (OSError, zipfile.BadZipFile):
                 log.warning("Could not add ComicInfo.xml to %s", archive, exc_info=True)
+        new_name = _series_file_name(pack["name"], meta) if done and settings.get("series_names") else ""
+        if new_name:
+            new = os.path.join(os.path.dirname(archive), new_name)
+            try:
+                if not os.path.exists(_long_path(new)):   # never overwrite an existing file
+                    os.rename(_long_path(archive), _long_path(new))
+                    renamed[archive] = new
+            except OSError:
+                log.warning("Could not rename %s to %s", archive, new_name, exc_info=True)
         if archive or it.get("status") in ("skipped", "empty"):
             try:   # the folder only held info.json (files are in the archive, or were skipped)
                 os.remove(_long_path(info))
@@ -130,6 +167,7 @@ def _add_comicinfo(task_folder: str) -> None:
                     os.rmdir(_long_path(folder))
             except OSError:
                 pass
+    return renamed
 
 
 _NAME_LANG_RE = re.compile(r"\[(" + "|".join(_LANG_CODES) + r")\]", re.I)

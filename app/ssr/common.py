@@ -11,7 +11,7 @@ import sys
 
 
 APP_NAME = "Simple Site Rip"
-APP_VERSION = "1.4.3"
+APP_VERSION = "1.5.0"
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # the app/ folder
 _BASE = os.path.dirname(HERE)
 

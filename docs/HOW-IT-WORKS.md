@@ -156,8 +156,10 @@ the switch is on.
    `run_events.jsonl`.
 3. When gallery-dl exits, the app records the result line, the error file, the run history and the run report.
    It also:
-   - adds `ComicInfo.xml` and a cover thumbnail to each new archive;
-   - moves finished items, if "When finished, move to" is set;
+   - adds `ComicInfo.xml` and a cover thumbnail to each new archive, and renames chapters of a series to
+     `<series> c001.cbz` (`_add_comicinfo()`, which returns what it renamed);
+   - moves finished items, if "When finished, move to" is set. Chapters keep their `<site>/<series>/` folders
+     (`_moved_path()`);
    - asks Kavita to rescan, and plans an auto-retry if URLs failed;
    - posts messages and notifications.
 

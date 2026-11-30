@@ -141,6 +141,7 @@ def config_page():
                 flash("Kavita removed. Your comics folder and its files were kept.", "success")
         elif action in ("library_settings", "library_test"):
             s = {**_library_settings(), "comicinfo": request.form.get("comicinfo") == "1",
+                 "series_names": request.form.get("series_names") == "1",
                  "kavita_url": request.form.get("kavita_url", "").strip().rstrip("/"),
                  "kavita_key": request.form.get("kavita_key", "").strip() or _library_settings().get("kavita_key", "")}
             if s["kavita_url"] and not s["kavita_url"].startswith(("http://", "https://")):

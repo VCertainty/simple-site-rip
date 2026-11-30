@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.5.0
+- **Chapter files are named after their series.** Manga chapters used to come out as `c001.cbz`, `c002.cbz`
+  with nothing saying which series they belong to. They're now `Series Name c001.cbz`. The series name comes
+  from the site, so it's right even when one task downloads several series. Single galleries keep their name.
+  Turn it off in Config > Reading library.
+- **Fix: "When finished, move to" mixed up series.** It moved every chapter into the top of the folder, so
+  chapters of different series landed side by side, and a second series' `c001.cbz` was refused as "already
+  there". Chapters now keep their `<site>/<series>/` folders. Single galleries still go to the top folder.
+- `ComicInfo.xml` for a chapter now includes its series and chapter number, so comic readers such as Kavita
+  group and order chapters correctly.
+
 ## 1.4.3
 - No changes to how the app works. This release is about the code, for anyone who wants to read, change or
   copy it:

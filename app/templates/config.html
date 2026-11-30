@@ -313,6 +313,8 @@
       <form method="post" action="{{ url_for('config_page') }}" autocomplete="off">
         <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="comicinfo" name="comicinfo" value="1" {{ 'checked' if library.comicinfo }}>
           <label class="form-check-label" for="comicinfo">Add <code>ComicInfo.xml</code> (title, artist, tags, language, pages, source link) to each new .cbz / .zip</label></div>
+        <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="seriesNames" name="series_names" value="1" {{ 'checked' if library.series_names }}>
+          <label class="form-check-label" for="seriesNames">Name chapter files after their series: <code>Series Name c001.cbz</code> instead of <code>c001.cbz</code> (manga sites; single galleries keep their name)</label></div>
         <div class="row g-3 align-items-end">
           <div class="col-auto"><label class="form-label" for="kavitaUrl">Kavita address</label>
             <input type="text" class="form-control" id="kavitaUrl" name="kavita_url" value="{{ library.kavita_url }}" placeholder="http://127.0.0.1:5000" style="width:260px"></div>

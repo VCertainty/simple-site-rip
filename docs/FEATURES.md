@@ -24,7 +24,7 @@ The **? Tips** switch in the top bar turns those tips on and off.
 | Task name | Name in the list | `Siterip XYZ Example` |
 | URLs | One link per line, as many as you like (or upload a .txt, up to 10 MB) | `https://example.com/gallery/12345` |
 | Download folder | Where this task saves; empty = the default `downloads` folder | `E:/Downloads/Art` |
-| When finished, move to | After each run, galleries finished in that run (the `.cbz`/`.zip` or the folder) move here | `E:/Comics` |
+| When finished, move to | After each run, galleries finished in that run (the `.cbz`/`.zip` or the folder) move here. Chapters of a series keep their `<site>/<series>/` folders; single galleries go into the top folder | `E:/Comics` |
 | Split into tasks | Shares a big list over N tasks that run side by side (new tasks only) | `8` |
 | Schedule | *Run once / on demand* or *Recurring (cron)* | `0 3 * * *` = every night at 03:00 |
 | Cookies | A `cookies.txt` for sites that need you logged in | |
@@ -100,7 +100,9 @@ each gallery saved today (packed `.cbz`/`.zip`), and a table of every run with l
   or everything is done. *Save & send test* checks it.
 - **Backup & Restore** - *Recently deleted* (restore a deleted task within 30 days), a .zip of chosen tasks
   (and settings), and restoring one.
-- **Library** - add `ComicInfo.xml` to each new `.cbz`/`.zip` (on by default); Kavita address + API key so Kavita
+- **Library** - add `ComicInfo.xml` to each new `.cbz`/`.zip` (on by default; chapters also get their series and
+  chapter number); name chapter files after their series, `Series Name c001.cbz` instead of `c001.cbz` (on by
+  default, manga sites only); Kavita address + API key so Kavita
   rescans after each run; *Add ComicInfo.xml to existing files* in a folder (details from the file names).
 - **Organise & tag** - full tags, characters, parody, group and artist from the source site into each file's
   `ComicInfo.xml`, and artist sub-folders; automatic (every 10 min for new files, weekly full check) or *Organise & tag now*.
