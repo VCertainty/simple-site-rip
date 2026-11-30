@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>{% block title %}{{ app_name }}{% endblock %}</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='logo.svg') }}">
+  <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icon-180.png') }}">
+  <meta name="theme-color" content="#0b0f17">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Site Rip">
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap.min.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+  <script>
+    /* Apply the saved theme before the page paints (no flash of the wrong colours). */
+    (function () {
+      var t = null;
+      try { t = localStorage.getItem('ssr-theme'); } catch (e) {}
+      if (!t) t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
+</head>
+<body class="{% block body_class %}{% endblock %}">
+  <nav class="topbar navbar navbar-expand-lg fixed-top">
+    <div class="container-fluid">
+      <a class="navbar-brand d-flex align-items-center gap-2" href="{{ url_for('tasks') }}">
+        <img src="{{ url_for('static', filename='logo.svg') }}" alt="" width="34" height="34">
+        <span>{{ app_name }}</span>
+      </a>
+      <button type="button" id="bellBtn" class="bell-btn ms-auto me-2 order-lg-last ms-lg-2 me-lg-0" aria-label="Messages"
+              aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span id="bellCount" class="bell-count" hidden>0</span></button>
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav"
+              aria-controls="mainNav" aria-expanded="false" aria-label="Menu">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <div class="collapse navbar-collapse" id="mainNav">
+        <ul class="navbar-nav ms-auto">
+          <li class="nav-item"><a class="nav-link {% if request.endpoint == 'tasks' %}active{% endif %}" href="{{ url_for('tasks') }}">Tasks</a></li>
+          <li class="nav-item"><a class="nav-link {% if request.endpoint == 'quick_download' %}active{% endif %}" href="{{ url_for('quick_download') }}">Quick Download</a></li>
+          <li class="nav-item"><a class="nav-link {% if request.endpoint == 'today' %}active{% endif %}" href="{{ url_for('today') }}">Today</a></li>
+          <li class="nav-item"><a class="nav-link {% if request.endpoint == 'config_page' %}active{% endif %}" href="{{ url_for('config_page') }}">Config</a></li>
+          <li class="nav-item">
+            <label class="theme-toggle-wrapper" title="Dark / light theme">
+              <input type="checkbox" id="themeToggle" class="theme-toggle-checkbox" aria-label="Light theme">
+              <span class="theme-toggle-slider"></span>
+            </label>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+
+  <div id="warnBar" class="warn-bar" role="alert" hidden>
+    <span class="warn-bar-ico" aria-hidden="true">&#9888;</span>
+    <span id="warnBarText" class="warn-bar-text"></span>
+    <button type="button" id="warnBarView" class="warn-bar-btn">View</button>
+    <button type="button" id="warnBarDismiss" class="warn-bar-btn" aria-label="Archive these warnings">&#10005;</button>
+  </div>
+
+  <div id="bellPanel" class="bell-panel" role="dialog" aria-label="Messages" hidden>
+    <div class="bell-hd">
+      <span class="bell-tabs"><button type="button" class="bell-tab active" data-tab="new">New</button><button type="button" class="bell-tab" data-tab="archived">Archived</button></span>
+      <span><button type="button" id="bellArchiveAll" class="bell-hd-btn">Archive all</button><button type="button" id="bellClose" class="bell-hd-btn" aria-label="Close">&#10005;</button></span>
+    </div>
+    <ul id="bellList" class="bell-list"></ul>
+  </div>
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+  <div id="toast-wrap" role="status">
+    {% for cat, msg in messages %}
+    <div class="t-toast {{ {'error': 'danger', 'success': 'success', 'warning': 'warning'}.get(cat, 'info') }}">{{ msg }}</div>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% endwith %}
+
+  <script src="{{ url_for('static', filename='notify.js') }}" defer></script>
+  <main class="{% block main_class %}container-fluid px-4 pb-5{% endblock %}">
+    {% block content %}{% endblock %}
+  </main>
+
+  <nav class="m-tabbar" aria-label="Sections">
+    <a href="{{ url_for('tasks') }}" class="m-tab{{ ' active' if request.endpoint == 'tasks' }}"><span aria-hidden="true">&#9776;</span>Tasks</a>
+    <a href="{{ url_for('quick_download') }}" class="m-tab{{ ' active' if request.endpoint == 'quick_download' }}"><span aria-hidden="true">&#8595;</span>Quick</a>
+    <a href="{{ url_for('today') }}" class="m-tab{{ ' active' if request.endpoint == 'today' }}"><span aria-hidden="true">&#9719;&#xFE0E;</span>Today</a>
+    <a href="{{ url_for('config_page') }}" class="m-tab{{ ' active' if request.endpoint == 'config_page' }}"><span aria-hidden="true">&#9881;&#xFE0E;</span>Config</a>
+  </nav>
+
+  <link rel="stylesheet" href="{{ url_for('static', filename='ux.css') }}">
+  <style id="uiCustom">{{ ui_css | safe }}</style>
+  <script src="{{ url_for('static', filename='vendor/bootstrap.bundle.min.js') }}"></script>
+  <script src="{{ url_for('static', filename='common.js') }}"></script>
+  <script src="{{ url_for('static', filename='help.js') }}"></script>
+  <script src="{{ url_for('static', filename='forms.js') }}"></script>
+  <script src="{{ url_for('static', filename='cmdpresets.js') }}"></script>
+  {% block scripts %}{% endblock %}
+  <script src="{{ url_for('static', filename='mobile.js') }}"></script>
+</body>
+</html>

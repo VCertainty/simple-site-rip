@@ -1,0 +1,131 @@
+<p align="center"><img src="app/static/logo.svg" width="96" alt="Simple Site Rip logo"></p>
+
+<h1 align="center">Simple Site Rip</h1>
+
+<p align="center"><b>A simple, friendly Windows app for saving image galleries from websites.</b><br>
+Paste links, press Run, watch it work. Powered by <a href="https://github.com/mikf/gallery-dl">gallery-dl</a> (300+ supported sites).</p>
+
+<p align="center">
+  <a href="../../releases/latest"><b>⬇ Download the latest version</b></a> ·
+  <a href="docs/SETUP-GUIDE.md">Step-by-step setup guide</a> ·
+  <a href="docs/FEATURES.md">All features</a> ·
+  <a href="docs/TROUBLESHOOTING.md">Help &amp; troubleshooting</a>
+</p>
+
+---
+
+## What is it?
+
+Simple Site Rip is a small program you run on your own PC. It opens in your web browser and lets you
+save the images (and some videos) from galleries, artist pages, image boards and manga/comic sites -
+using the free, open-source downloader **gallery-dl** under the hood, without ever typing a command.
+
+- **Portable** - one folder. Run it from anywhere, even a USB stick. Nothing is installed on Windows.
+- **One click to start** - double-click `Start Simple Site Rip.bat` and your browser opens.
+- **Works offline** - the interface needs no internet (only downloading does).
+- **Private** - it only listens on your own PC (`127.0.0.1`). No accounts, no telemetry, no ads.
+
+## Quick start (3 steps)
+
+1. **Download** `SimpleSiteRip-…-windows-x64.zip` from the [latest release](../../releases/latest).
+2. **Unzip** it anywhere you like (for example `C:\SimpleSiteRip` or a USB stick).
+3. **Double-click** `Start Simple Site Rip.bat`. Your browser opens at <http://127.0.0.1:8088>.
+
+New to this? The **[step-by-step setup guide](docs/SETUP-GUIDE.md)** walks through every click, with pictures.
+
+## Screenshots
+
+| Task details: live progress and results | A new task with suggested options |
+|---|---|
+| ![Task details](docs/images/task-details.png) | ![New task](docs/images/new-task.png) |
+| **Settings** | **Run report (Stats)** |
+| ![Settings](docs/images/config.png) | ![Stats](docs/images/stats.png) |
+| **Today: everything downloaded today** | **On a phone** |
+| ![Today](docs/images/today.png) | <img src="docs/images/phone.png" width="300" alt="Phone view"> |
+
+## Features at a glance
+
+- **Tasks** - save a list of links plus options once, run it any time or on a schedule (e.g. every night).
+- **Live progress** - one line per link: what was saved, skipped or failed, with times, sizes and a progress donut.
+- **Retry failed** - re-run only the links that had errors. **Stop** cleans up half-finished galleries.
+- **Run reports** - when each run started and finished, how many images, total size, speed, and every gallery.
+- **Comic files** - pack each gallery into one `.cbz` (comic reader) or `.zip` file.
+- **Split big lists** - share thousands of links over several tasks that download side by side.
+- **Hands-off long runs** - stuck tasks restart by themselves, failed links are retried after a wait,
+  interrupted tasks resume after a restart, and the PC is kept awake while downloading.
+- **Finished downloads move themselves** to a folder you choose (e.g. your comics library).
+- **Reading library** - one click installs the free [Kavita](https://www.kavitareader.com/) comic reader into the
+  program folder and sets it up (account, library, rescans). Each `.cbz` gets a `ComicInfo.xml` (title, artist,
+  tags, language, pages, source), so new galleries appear in Kavita - also on your phone - by themselves.
+- **Organise** - archive, sort and filter tasks; deleted tasks go to a recycle bin for 30 days.
+- **Messages** - a bell with everything that happened, and a warning bar when something needs attention.
+- **Today page** - what was downloaded today, with covers.
+- **Phone friendly** - add it to your home screen, bottom tab bar, swipe a task to run or archive it,
+  pull to refresh, and send links from any browser or the iPhone share sheet.
+- **Per-task download folder**, **low-disk stop**, **phone notifications** (ntfy / Discord),
+  **optional password**, **start with Windows**.
+- **Logins** - import cookies straight from your browser, or sign in with OAuth (DeviantArt, Reddit, Pixiv…).
+- **Helpful everywhere** - hover tips with examples on every button, drafts kept when you change pages,
+  a Reset button on every form, dark/light theme.
+- **Troubleshooting bundle** - one click downloads a .zip with everything needed to fix a problem
+  (passwords and cookies removed).
+
+See **[docs/FEATURES.md](docs/FEATURES.md)** for the full guide.
+
+## Requirements
+
+- Windows 10 (version 1803 or newer) or Windows 11, 64-bit.
+- About 250 MB of disk space for the program, plus room for your downloads.
+- Internet for downloading (and once for the first-start setup if you use the source code instead of the release).
+
+## Is it safe? What does it change on my PC?
+
+- It runs only inside its own folder. It does not install services or change the registry. It only adds a
+  Startup entry if you tick *Start with Windows*, and only keeps the PC awake while downloads are running.
+- It listens only on `127.0.0.1` (this PC). Other devices can't reach it unless you change that yourself.
+- To remove it: close its black window and delete the folder. That's all.
+- Windows may show a "Windows protected your PC" message the first time because the file is new to it -
+  see the [setup guide](docs/SETUP-GUIDE.md#windows-protected-your-pc).
+
+## Use it responsibly
+
+Simple Site Rip is a tool. **You are responsible for what you download**: respect copyright, each website's
+terms of service and the laws where you live. Only download content you have the right to save.
+The authors provide the software "as is" with no warranty (see [LICENSE](LICENSE)).
+
+## Credits and licences
+
+Simple Site Rip is based on **[Artillery](https://github.com/ObviousViking/Artillery)** by ObviousViking,
+used under the MIT licence ([LICENSES/Artillery.LICENSE.txt](LICENSES/Artillery.LICENSE.txt)). Thank you!
+
+### Free for anyone, no permission needed
+
+Simple Site Rip is **open source and free**. Its own code is released into the **public domain** under
+[The Unlicense](LICENSE): use it, copy it, change it, share it, sell it or build on it, for any purpose, with
+no need to ask or contact anyone. The parts based on the original project above stay under its MIT licence,
+which only asks that its copyright notice and licence text are kept with copies.
+
+The other licences to think about are those of the **third-party programs bundled with it**, listed
+below. They are all free, open-source licences too. In practice: if you pass the program on, keep the
+`LICENSES` folder and `THIRD-PARTY-NOTICES.txt` with it, and you're covered.
+
+### Third-party parts (each keeps its own licence)
+
+- **[gallery-dl](https://github.com/mikf/gallery-dl)** by Mike Fährmann - GPL-2.0 - does all the downloading.
+  It's included unmodified. If you share a changed version of gallery-dl itself, the GPL asks you to share that source too.
+- **[yt-dlp](https://github.com/yt-dlp/yt-dlp)** - The Unlicense (public domain) - used by gallery-dl for some video sites.
+- **[Kavita](https://github.com/Kareadita/Kavita)** by the Kavita team - GPL-3.0 - the optional comic reader. It is
+  **not included** in the download: *Config → Library → Install Kavita* fetches the official release, unmodified,
+  from Kavita's GitHub. Its source code is at that address.
+- **Python** (python-build-standalone), **Flask**, **waitress**, **APScheduler**, **Bootstrap**, **CodeMirror** and others
+  (permissive licences such as MIT, BSD, Apache-2.0 and the PSF licence) - every component, version and licence
+  is listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt), with the full texts in [LICENSES/](LICENSES).
+
+Simple Site Rip comes with no warranty. You're responsible for how you use it, including respecting the
+terms of the websites you download from.
+
+## For developers
+
+Run from source: clone the repository and double-click `Start Simple Site Rip.bat` - the first start downloads a
+portable Python into `python\` (checksum-verified) and installs `requirements.txt`. Build the release zip with
+`python\python.exe tools\make-release.py --version X.Y.Z`. How it works inside: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md).

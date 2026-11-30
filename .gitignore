@@ -1,0 +1,18 @@
+# Created by the app or the one-time setup - never commit these
+/python/
+/cache/
+/tasks/
+/downloads/
+/trash/
+/kavita/
+/library/
+/dist/
+/config/*
+!/config/extractors/
+/config/extractors/*
+!/config/extractors/README.md
+__pycache__/
+*.pyc
+*.log
+cookies*.txt
+*.bak

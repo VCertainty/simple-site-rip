@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}Quick Download · {{ app_name }}{% endblock %}
+{% block content %}
+<section class="card shadow-sm mb-4">
+  <div class="card-body">
+    <h1 class="card-title">Quick Download</h1>
+    <p class="text-muted">Download one URL right now with the global gallery-dl settings - no task needed.</p>
+    <form method="post" action="{{ url_for('quick_download') }}"{% if not prefill %} data-draft="quick"{% endif %} data-no-reset class="quick-form">
+      <label class="form-label" for="oneTimeUrl">URL</label>
+      <div class="input-group">
+        <input id="oneTimeUrl" name="url" type="url" class="form-control" placeholder="https://example.com/gallery/12345" required value="{{ prefill }}"{{ ' autofocus' if prefill }}>
+        <button type="submit" class="btn btn-go">&#8595; Download now</button>
+      </div>
+    </form>
+    {% if prefill and tasks %}
+    <form method="post" id="fAddToTask" class="quick-form mt-3">
+      <input type="hidden" name="action" value="add_urls"><input type="hidden" name="urls" value="{{ prefill }}">
+      <label class="form-label" for="addToTask">…or add it to a task</label>
+      <div class="input-group">
+        <select id="addToTask" class="form-select" required>
+          <option value="">Choose a task…</option>
+          {% for t in tasks %}<option value="{{ url_for('task_action', slug=t.slug) }}">{{ t.name }}</option>{% endfor %}
+        </select>
+        <button type="submit" class="btn btn-neutral">+ Add to task</button>
+      </div>
+    </form>
+    <script>
+      (function () { var f = document.getElementById('fAddToTask'), s = document.getElementById('addToTask');
+        f.addEventListener('submit', function (e) { if (!s.value) { e.preventDefault(); s.focus(); return; } f.action = s.value; }); })();
+    </script>
+    {% endif %}
+    <p class="small text-muted mt-3 mb-0">Settings: <code>{{ config_path }}</code> · Saves to: <code>{{ download_root }}</code></p>
+  </div>
+</section>
+
+<div class="row g-4">
+  <div class="col-lg-4">
+    <section class="card shadow-sm h-100"><div class="card-body">
+      <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-3">
+        <h2 class="card-title h4 mb-0">Recent downloads</h2>
+        <button type="button" id="bOneTimeRecentRefresh" class="btn btn-sm btn-neutral">&#8635; Refresh</button>
+      </div>
+      <div id="oneTimeRecentGrid" class="r-grid"></div>
+    </div></section>
+  </div>
+  <div class="col-lg-8">
+    <section class="card shadow-sm"><div class="card-body">
+      <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap mb-2">
+        <div><h2 class="card-title h4 mb-1">Log</h2>
+          <p class="small text-muted mb-0">Status: <strong id="oneTimeStatus">{{ 'Running' if running else 'Idle' }}</strong></p></div>
+        <div class="d-flex gap-2 flex-wrap">
+          <form method="post" action="{{ url_for('quick_stop') }}"><button type="submit" id="bOneTimeStop" class="btn btn-sm btn-destruct" {{ '' if running else 'disabled' }}>&#9632; Stop download</button></form>
+          <a href="{{ url_for('quick_log_download') }}" class="btn btn-sm btn-neutral">Download log</a>
+          <form method="post" action="{{ url_for('quick_clear') }}" onsubmit="return confirm('Clear the quick-download log?')"><button type="submit" class="btn btn-sm btn-neutral">Clear log</button></form>
+        </div>
+      </div>
+      <div id="oneTimeLogBox" class="log-box"><span class="text-muted">Loading…</span></div>
+      <small class="text-muted">Updates every 2 s · last 500 lines</small>
+    </div></section>
+  </div>
+</div>
+
+<section class="card shadow-sm mt-4"><div class="card-body">
+  <h2 class="card-title">Send pages here in one tap</h2>
+  <p class="mb-2"><strong>Computer:</strong> drag this button to your browser's bookmarks bar. On any gallery page, click it and the page's address is filled in here, ready to download.</p>
+  <p><a class="btn btn-neutral" id="bookmarklet" href="javascript:location.href='{{ base_url }}/quick?url='+encodeURIComponent(location.href)" onclick="alert('Drag this button to your bookmarks bar instead of clicking it.'); return false;">&#8595; Send to {{ app_name }}</a></p>
+  <p class="mb-1"><strong>iPhone / iPad:</strong> in the Shortcuts app make a new shortcut: <em>Receive</em> URLs from the Share Sheet &rarr; add the action <em>Open URLs</em> with:</p>
+  <pre class="small user-select-all mb-2">{{ base_url }}/quick?url=[Shortcut Input]</pre>
+  <p class="small text-muted mb-1">(Insert <em>Shortcut Input</em> from the variables list; turn on "Show in Share Sheet".) Then on any page: Share &rarr; your shortcut.</p>
+  <p class="small text-muted mb-0"><strong>Android (Chrome):</strong> add the button above as a bookmark named e.g. "send", then type "send" in the address bar on a gallery page and pick the bookmark.
+    The address used is <code>{{ base_url }}</code> - open this page from the address you use on that device (e.g. your Tailscale address) before copying.</p>
+</div></section>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  var box = document.getElementById('oneTimeLogBox'), stopBtn = document.getElementById('bOneTimeStop');
+  function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\x1b\[[0-9;]*m/g, ''); }
+  function log() {
+    fetch('{{ url_for("quick_log") }}').then(function (r) { return r.json(); }).then(function (d) {
+      var atEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 10;
+      box.innerHTML = '<pre>' + esc(d.content || 'Nothing downloaded yet.') + '</pre>';
+      if (atEnd) box.scrollTop = box.scrollHeight;
+      document.getElementById('oneTimeStatus').textContent = d.running ? 'Running' : 'Idle';
+      stopBtn.disabled = !d.running;
+    }).catch(function () {});
+  }
+  function recent() {
+    var grid = document.getElementById('oneTimeRecentGrid');
+    fetch('{{ url_for("quick_recent") }}').then(function (r) { return r.json(); }).then(function (d) {
+      var items = d.items || [];
+      grid.innerHTML = items.length ? items.map(function (it) {
+        return '<a class="r-item" href="' + it.url + '" target="_blank" rel="noopener">' + (it.is_image ? '<img src="' + it.url + '" loading="lazy" alt="">' : '<span>&#127916;</span>')
+          + '<span class="r-item-label">' + esc(it.filename) + '</span></a>';
+      }).join('') : '<p class="text-muted">No recent files yet.</p>';
+    }).catch(function () {});
+  }
+  document.getElementById('bOneTimeRecentRefresh').addEventListener('click', recent);
+  log(); recent(); setInterval(log, 2000); setInterval(recent, 15000);
+})();
+</script>
+{% endblock %}

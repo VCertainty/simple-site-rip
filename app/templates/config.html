@@ -1,0 +1,606 @@
+{% extends "base.html" %}
+{% block title %}Config · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="nav nav-tabs mb-3" id="configTabs" role="tablist">
+  <button class="nav-link active" id="tab-btn-config" data-bs-toggle="tab" data-bs-target="#tabConfig" type="button" role="tab">Config</button>
+  <button class="nav-link" id="tab-btn-oauth" data-bs-toggle="tab" data-bs-target="#tabOAuth" type="button" role="tab">OAuth</button>
+  <button class="nav-link" id="tab-btn-scheduler" data-bs-toggle="tab" data-bs-target="#tabScheduler" type="button" role="tab">Task Scheduler</button>
+  <button class="nav-link" id="tab-btn-notify" data-bs-toggle="tab" data-bs-target="#tabNotify" type="button" role="tab">Notifications</button>
+  <button class="nav-link" id="tab-btn-backup" data-bs-toggle="tab" data-bs-target="#tabBackup" type="button" role="tab">Backup &amp; Restore</button>
+  <button class="nav-link" id="tab-btn-library" data-bs-toggle="tab" data-bs-target="#tabLibrary" type="button" role="tab">Library</button>
+  <button class="nav-link" id="tab-btn-security" data-bs-toggle="tab" data-bs-target="#tabSecurity" type="button" role="tab">Security</button>
+  <button class="nav-link" id="tab-btn-ui" data-bs-toggle="tab" data-bs-target="#tabUI" type="button" role="tab">UI</button>
+  <button class="nav-link" id="tab-btn-about" data-bs-toggle="tab" data-bs-target="#tabAbout" type="button" role="tab">About</button>
+</div>
+
+<div class="tab-content">
+  <!-- ── Config ─────────────────────────────────────────────────────── -->
+  <div class="tab-pane fade show active" id="tabConfig" role="tabpanel">
+    <section class="card shadow-sm mb-4"><div class="card-body">
+      <h2 class="card-title">gallery-dl settings</h2>
+      <p class="text-muted small">Shared by every task. File: <code>{{ config_path }}</code> ·
+        <a href="https://gdl-org.github.io/docs/configuration.html" target="_blank" rel="noopener">all options explained &#8599;</a></p>
+      <form method="post" action="{{ url_for('config_page') }}" id="configForm" data-draft="config" data-reset-reload>
+        <label class="form-label" for="config_text">Settings (JSON)</label>
+        <textarea id="config_text" name="config_text" class="form-control mono" rows="22" spellcheck="false"
+          data-error-line="{{ config_error_line or '' }}">{{ config_text }}</textarea>
+        <div id="configEditor" hidden></div>
+        <div class="d-flex justify-content-between small mt-1"><span id="configJsonStatus" class="text-muted"></span><span id="configCursorPos" class="text-muted mono"></span></div>
+        <div class="form-submit-row">
+          <button type="submit" name="action" value="save" class="btn btn-go">&#10003; Save config</button>
+          <button type="submit" name="action" value="reset" class="btn btn-caution ms-auto"
+            onclick="return confirm('Replace your whole config with gallery-dl\'s example? Your current file is backed up next to it.')">Load default config from GitHub</button>
+        </div>
+      </form>
+    </div></section>
+
+    <section class="card shadow-sm mb-4"><div class="card-body">
+      <h2 class="card-title">Tool versions</h2>
+      <p><code>gallery-dl {{ gdl_version }}</code> · <code>yt-dlp {{ ytdlp_version }}</code></p>
+      <p class="text-muted small">Both update themselves each time the app starts (when online). You can also check here.</p>
+      <div class="d-flex flex-wrap gap-2 align-items-center">
+        <button type="button" class="btn btn-neutral" id="btnCheckToolUpdate">Check for tool updates</button>
+        <span id="toolUpdateStatus" class="small text-muted"></span>
+      </div>
+      <div id="toolUpdateButtons" class="d-flex flex-wrap gap-2 mt-2"></div>
+    </div></section>
+
+    <section class="card shadow-sm mb-4"><div class="card-body">
+      <h2 class="card-title">Config updates</h2>
+      <p class="text-muted small">Looks for new options in gallery-dl's example config for the sites you already have in your settings.
+        Missing options are added with their default values; your own values are kept and a backup is saved first.</p>
+      <div class="d-flex flex-wrap gap-2 align-items-center">
+        <button type="button" class="btn btn-neutral" id="btnCheckUpdate">Check for updates</button>
+        <span id="updateStatus" class="small text-muted"></span>
+      </div>
+      <div id="updateDetails" class="mt-2" hidden>
+        <div id="updateSummary" class="small mb-2"></div>
+        <button type="button" class="btn btn-caution" id="btnApplyUpdate">Backup &amp; apply updates</button>
+      </div>
+    </div></section>
+  </div>
+
+  <!-- ── About ──────────────────────────────────────────────────────── -->
+  <div class="tab-pane fade" id="tabAbout" role="tabpanel">
+    <section class="card shadow-sm about-card"><div class="card-body">
+      <div class="d-flex align-items-center gap-3 mb-3">
+        <img src="{{ url_for('static', filename='logo.svg') }}" alt="" width="56" height="56">
+        <div><h2 class="card-title mb-0">About {{ app_name }}</h2>
+          <div class="text-muted">Version {{ app_version }} · a free, open-source web interface for gallery-dl.</div></div>
+      </div>
+      <dl class="row about-dl">
+        <dt class="col-sm-3">What it does</dt><dd class="col-sm-9">Saved download tasks with schedules, live logs, per-gallery progress, run reports, phone notifications and a portable Windows layout.</dd>
+        <dt class="col-sm-3">Installed versions</dt><dd class="col-sm-9"><code>{{ app_name }} {{ app_version }}</code> · <code>gallery-dl {{ gdl_version }}</code> · <code>yt-dlp {{ ytdlp_version }}</code></dd>
+        <dt class="col-sm-3">Works offline</dt><dd class="col-sm-9">The interface needs no internet. Only downloading, update checks and the links on this page go online.</dd>
+      </dl>
+    </div></section>
+
+    <section class="card shadow-sm about-card"><div class="card-body">
+      <h2 class="card-title">Credits</h2>
+      <dl class="row about-dl">
+        {% if origin %}
+        <dt class="col-sm-3">Based on</dt><dd class="col-sm-9"><strong>{{ origin.name }}</strong> by {{ origin.author }}{% if origin.summary %} - {{ origin.summary }}{% endif %}.
+          Used under the {{ origin.license }} licence; the parts based on it keep that licence and its copyright notice.
+          Thank you, {{ origin.author }}!</dd>
+        {% endif %}
+        <dt class="col-sm-3">Downloads done by</dt><dd class="col-sm-9"><strong>gallery-dl</strong> by Mike F&auml;hrmann (GPL-2.0), with <strong>yt-dlp</strong> for some video sites (Unlicense).</dd>
+        <dt class="col-sm-3">Reading library</dt><dd class="col-sm-9"><strong>Kavita</strong> (GPL-3.0) - optional, not included; downloaded unmodified from its official release only when you install it (Library tab).</dd>
+        <dt class="col-sm-3">Also uses</dt><dd class="col-sm-9">Python, Flask, Bootstrap, CodeMirror, APScheduler and other open-source packages - each listed with its licence in the third-party notices.</dd>
+      </dl>
+      <div class="d-flex flex-wrap gap-2">
+        {% if origin %}<a class="btn btn-neutral" id="aboutOrigin" href="{{ origin.url }}" target="_blank" rel="noopener">{{ origin.name }} on GitHub &#8599;</a>{% endif %}
+        <a class="btn btn-neutral" id="aboutGdl" href="https://github.com/mikf/gallery-dl" target="_blank" rel="noopener">gallery-dl on GitHub &#8599;</a>
+        <a class="btn btn-neutral" id="aboutSites" href="https://github.com/mikf/gallery-dl/blob/master/docs/supportedsites.md" target="_blank" rel="noopener">Supported sites &#8599;</a>
+      </div>
+    </div></section>
+
+    <section class="card shadow-sm about-card"><div class="card-body">
+      <h2 class="card-title">Licences</h2>
+      <dl class="row about-dl">
+        <dt class="col-sm-3">{{ app_name }}</dt><dd class="col-sm-9">Its own code is public domain (The Unlicense) - free for anyone to use for anything.
+          {% if origin %}The parts based on {{ origin.name }} are {{ origin.license }}-licensed.{% endif %}</dd>
+        <dt class="col-sm-3">Third-party parts</dt><dd class="col-sm-9">Keep their own licences. The full texts are in the <code>LICENSES</code> folder and listed in <code>THIRD-PARTY-NOTICES.txt</code>.</dd>
+      </dl>
+      <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-neutral" id="aboutLicence" href="{{ url_for('about_licence', name='LICENSE') }}" target="_blank" rel="noopener">{{ app_name }} licence</a>
+        {% if origin %}<a class="btn btn-neutral" id="aboutOriginLicence" href="{{ url_for('about_licence', name=origin.file) }}" target="_blank" rel="noopener">{{ origin.name }} licence ({{ origin.license }})</a>{% endif %}
+        <a class="btn btn-neutral" id="aboutNotices" href="{{ url_for('about_licence', name='THIRD-PARTY-NOTICES.txt') }}" target="_blank" rel="noopener">Third-party notices</a>
+      </div>
+    </div></section>
+  </div>
+
+  <!-- ── OAuth ──────────────────────────────────────────────────────── -->
+  <div class="tab-pane fade" id="tabOAuth" role="tabpanel">
+    <section class="card shadow-sm mb-4"><div class="card-body">
+      <h2 class="card-title">OAuth sign-in</h2>
+      <p class="text-muted small">Some sites (DeviantArt, Reddit, Pixiv, Tumblr, Flickr, SmugMug) let gallery-dl sign in with OAuth.
+        Set <strong>OAuth site</strong> on a task (Tasks &rarr; Edit), then sign in here once - every task for that site shares the login.</p>
+      {% if not oauth_tasks %}
+        <p class="mb-0">No task uses OAuth yet. <a href="{{ url_for('tasks') }}">Go to Tasks</a></p>
+      {% else %}
+      <div class="oa-grid">
+        <div class="oa-list" id="oauthTaskList">
+          {% for t in oauth_tasks %}
+          <button type="button" class="oa-item" data-slug="{{ t.slug }}" data-site="{{ t.oauth_site }}" data-site-label="{{ oauth_sites[t.oauth_site] }}"
+            data-stdin="{{ '1' if t.oauth_site in oauth_stdin_sites else '0' }}" data-has-client-id="{{ '1' if client_ids.get(t.oauth_site) else '0' }}">
+            <strong>{{ t.name }}</strong><span>{{ oauth_sites[t.oauth_site] }} · {{ '&#10003; signed in'|safe if t.oauth_authenticated else 'not signed in' }}</span>
+          </button>
+          {% endfor %}
+        </div>
+        <div class="oa-panel" id="oauthPanel" hidden>
+          <h3 class="h5" id="opTitle"></h3>
+          <div id="opClientIdHint" class="alert alert-warning small" hidden>No <code>client-id</code> for this site in your settings, so gallery-dl's shared app is used -
+            it can hit shared limits. For best results register your own app on the site and add <code>client-id</code> / <code>client-secret</code> to the site's section in Config.</div>
+          <ol class="small" id="opSteps"></ol>
+          <div class="d-flex gap-2 flex-wrap mb-2">
+            <button type="button" class="btn btn-go" id="btnOauthStart">&#9658; Start</button>
+            <button type="button" class="btn btn-destruct" id="btnOauthStop" disabled>&#9632; Stop</button>
+            <button type="button" class="btn btn-neutral ms-auto" id="btnOauthReset">&#8635; Reset sign-in</button>
+          </div>
+          <div id="opLog" class="log-box small"><span class="text-muted">Not started.</span></div>
+          <label class="form-label mt-2" for="opPaste" id="opPasteLabel">Paste the address of the page that failed to load</label>
+          <div class="input-group">
+            <input type="text" id="opPaste" class="form-control" placeholder="http://localhost:6414/?code=…&amp;state=…" disabled>
+            <button type="button" class="btn btn-caution" id="btnOauthPaste" disabled>Complete sign-in</button>
+          </div>
+          <div id="opPasteStatus" class="small mt-2"></div>
+        </div>
+      </div>
+      {% endif %}
+    </div></section>
+    {% include "_cookie_import.html" %}
+  </div>
+
+  <!-- ── Task scheduler ─────────────────────────────────────────────── -->
+  <div class="tab-pane fade" id="tabScheduler" role="tabpanel">
+    <section class="card shadow-sm"><div class="card-body">
+      <h2 class="card-title">Task Scheduler</h2>
+      <form method="post" action="{{ url_for('config_page') }}" data-draft="scheduler">
+        <input type="hidden" name="action" value="task_settings">
+        <div class="row g-3 align-items-end">
+          <div class="col-auto"><label class="form-label" for="taskConcurrentMax">Tasks at the same time</label>
+            <input type="number" class="form-control" id="taskConcurrentMax" name="task_concurrent_max" value="{{ task_concurrent_max }}" min="1" max="50" style="width:120px"></div>
+          <div class="col-auto"><label class="form-label" for="lowDiskGb">Stop when free space is below (GB)</label>
+            <input type="number" class="form-control" id="lowDiskGb" name="low_disk_gb" value="{{ '%g' % low_disk_gb }}" min="0" step="0.5" style="width:140px"></div>
+          <div class="col-auto"><label class="form-label" for="autoRetryTries">Auto-retry failed URLs (times)</label>
+            <input type="number" class="form-control" id="autoRetryTries" name="auto_retry_tries" value="{{ auto_retry.tries }}" min="0" max="10" style="width:120px"></div>
+          <div class="col-auto"><label class="form-label" for="autoRetryWait">Wait before retrying (min)</label>
+            <input type="number" class="form-control" id="autoRetryWait" name="auto_retry_wait" value="{{ auto_retry.wait_min }}" min="1" max="1440" style="width:120px"></div>
+          <div class="col-auto"><label class="form-label" for="stallMin">Restart a task stuck for (min)</label>
+            <input type="number" class="form-control" id="stallMin" name="stall_min" value="{{ watchdog.stall_min }}" min="0" max="1440" style="width:120px"></div>
+          <div class="col-auto"><label class="form-label" for="stallRestarts">Restarts before giving up</label>
+            <input type="number" class="form-control" id="stallRestarts" name="stall_restarts" value="{{ watchdog.stall_restarts }}" min="0" max="10" style="width:120px"></div>
+        </div>
+        <div class="mt-3 d-flex flex-column gap-2">
+          <div class="form-check"><input class="form-check-input" type="checkbox" id="resumeTasks" name="resume" value="1" {{ 'checked' if watchdog.resume }}>
+            <label class="form-check-label" for="resumeTasks">Resume tasks that were interrupted (program closed, PC restarted)</label></div>
+          {% if is_windows %}<div class="form-check"><input class="form-check-input" type="checkbox" id="autostart" name="autostart" value="1" {{ 'checked' if autostart }}>
+            <label class="form-check-label" for="autostart">Start {{ app_name }} when I sign in to Windows (minimised)</label></div>{% endif %}
+          <div class="col-auto"><button type="submit" class="btn btn-go">Save</button></div>
+        </div>
+      </form>
+      <ul class="small text-muted mt-3 mb-0">
+        <li>Tasks beyond the limit wait in a queue and start when a slot is free. 2-5 suits most sites; very high numbers get rate-limited.</li>
+        <li>Auto-retry: when a run ends with failed URLs, only those are tried again after the wait, up to the number of times set. 0 turns it off. A normal run starts the count again.</li>
+        <li>While any task is downloading, Windows is kept from going to sleep.</li>
+        <li>Stuck tasks: if a running task writes nothing to its log for the set minutes, it is stopped and started again (finished galleries are skipped). 0 turns it off.</li>
+        <li>Low-disk stop is checked every minute: a task whose drive drops below the limit is stopped (its half-finished gallery is cleaned up) and paused. 0 turns it off.</li>
+      </ul>
+    </div></section>
+  </div>
+
+  <!-- ── Notifications ──────────────────────────────────────────────── -->
+  <div class="tab-pane fade" id="tabNotify" role="tabpanel">
+    <section class="card shadow-sm"><div class="card-body">
+      <h2 class="card-title">Phone notifications</h2>
+      <p class="text-muted small">Use <strong>ntfy</strong> (free app: subscribe to a hard-to-guess topic and paste <code>https://ntfy.sh/&lt;topic&gt;</code>)
+        and/or a <strong>Discord</strong> channel webhook (Channel settings &rarr; Integrations &rarr; Webhooks &rarr; Copy URL).</p>
+      <form method="post" action="{{ url_for('config_page') }}" data-draft="notify" style="max-width:680px">
+        <div class="mb-3"><label class="form-label" for="notifyNtfy">ntfy topic URL</label>
+          <input type="url" class="form-control" id="notifyNtfy" name="ntfy" value="{{ notify.ntfy }}" placeholder="https://ntfy.sh/my-downloads-7f3k9q"></div>
+        <div class="mb-3"><label class="form-label" for="notifyDiscord">Discord webhook URL</label>
+          <input type="url" class="form-control" id="notifyDiscord" name="discord" value="{{ notify.discord }}" placeholder="https://discord.com/api/webhooks/…"></div>
+        <label class="form-label d-block">Notify me when…</label>
+        {% for key, label in [("on_finish", "a task finishes"), ("on_fail", "a task fails"), ("on_lowdisk", "tasks stop because a drive is nearly full"), ("on_all_done", "everything has finished")] %}
+        <div class="form-check"><input class="form-check-input" type="checkbox" id="n_{{ key }}" name="{{ key }}" value="1" {{ 'checked' if notify[key] }}>
+          <label class="form-check-label" for="n_{{ key }}">{{ label }}</label></div>
+        {% endfor %}
+        <div class="form-submit-row">
+          <button type="submit" name="action" value="notify_settings" class="btn btn-go">&#10003; Save</button>
+          <button type="submit" name="action" value="notify_test" class="btn btn-neutral">&#128276; Save &amp; send test</button>
+        </div>
+      </form>
+    </div></section>
+  </div>
+
+  <!-- ── Backup & restore ───────────────────────────────────────────── -->
+  <div class="tab-pane fade" id="tabBackup" role="tabpanel">
+    <section class="card shadow-sm mb-3"><div class="card-body">
+      <h2 class="card-title">Recently deleted</h2>
+      {% if trash %}
+      <ul class="list-unstyled mb-0 trash-list">
+        {% for t in trash %}
+        <li><span><strong>{{ t.name }}</strong> <span class="text-muted small">deleted {{ t.deleted }} · {{ t.days_left }} day{{ '' if t.days_left == 1 else 's' }} left</span></span>
+          <form method="post" action="{{ url_for('config_page') }}"><input type="hidden" name="action" value="trash_restore">
+            <input type="hidden" name="trash_id" value="{{ t.id }}"><button type="submit" class="btn btn-sm btn-neutral">Restore</button></form></li>
+        {% endfor %}
+      </ul>
+      {% else %}<p class="text-muted mb-0">Nothing here. Deleted tasks stay for 30 days and can be restored.</p>{% endif %}
+    </div></section>
+    <section class="card shadow-sm"><div class="card-body">
+      <h2 class="card-title">Backup &amp; Restore</h2>
+      <form method="post" action="{{ url_for('config_backup') }}" id="backupForm" data-draft="backup">
+        <div class="d-flex gap-2 mb-2"><button type="button" class="btn btn-sm btn-neutral" id="bkSelectAll">All</button>
+          <button type="button" class="btn btn-sm btn-neutral" id="bkDeselectAll">None</button></div>
+        <div class="bk-list">
+          {% for t in tasks %}
+          <div class="form-check"><input class="form-check-input bk-task-cb" type="checkbox" name="slugs" value="{{ t.slug }}" id="bk_{{ t.slug }}" checked>
+            <label class="form-check-label" for="bk_{{ t.slug }}">{{ t.name }}</label></div>
+          {% else %}<p class="text-muted">No tasks yet.</p>{% endfor %}
+        </div>
+        <div class="form-check mt-2"><input class="form-check-input" type="checkbox" name="include_config" value="1" id="bkIncludeConfig" checked>
+          <label class="form-check-label" for="bkIncludeConfig">Include the gallery-dl settings</label></div>
+        <div class="form-submit-row"><button type="submit" class="btn btn-go">&#8595; Download backup</button></div>
+      </form>
+      <hr class="my-4">
+      <form method="post" action="{{ url_for('config_restore') }}" enctype="multipart/form-data" data-draft="restore">
+        <label class="form-label" for="restoreZip">Restore from a backup .zip</label>
+        <div class="d-flex gap-2 flex-wrap"><input type="file" id="restoreZip" name="backup_zip" accept=".zip" class="form-control" style="max-width:360px" required>
+          <button type="submit" class="btn btn-caution" onclick="return confirm('Restore? Files with the same name are overwritten.')">Restore</button></div>
+      </form>
+    </div></section>
+  </div>
+
+  <div class="tab-pane fade" id="tabLibrary" role="tabpanel">
+    <section class="card shadow-sm mb-3" id="kavitaCard"><div class="card-body">
+      <h2 class="card-title">Kavita reader <span class="text-muted fs-6 fw-normal">optional</span></h2>
+      <p class="text-muted"><a href="https://www.kavitareader.com/" target="_blank" rel="noopener">Kavita</a> is a free, open-source
+        comic and manga reader that works in any browser, including on your phone. It is a separate program
+        (by the <a href="https://github.com/Kareadita/Kavita" target="_blank" rel="noopener">Kavita team</a>, GPL-3.0); {{ app_name }} can install it for you.</p>
+      {% if kavita.installed %}
+      <p class="mb-2"><strong>Kavita {{ kavita.version }}</strong> ·
+        {% if kavita.running %}<span class="text-success">running</span> at <a href="{{ kavita.url }}" target="_blank" rel="noopener">{{ kavita.url }}</a>
+        {% else %}<span class="text-muted">stopped</span>{% endif %}
+        {% if library.comics_folder %} · comics folder <code>{{ library.comics_folder }}</code>{% endif %}</p>
+      <div class="d-flex gap-2 flex-wrap mb-2">
+        {% if kavita.running %}<a class="btn btn-go" href="{{ kavita.url }}" target="_blank" rel="noopener">Open Kavita</a>{% endif %}
+        <form method="post" action="{{ url_for('config_page') }}"><button type="submit" name="action" value="{{ 'kavita_stop' if kavita.running else 'kavita_start' }}" class="btn btn-neutral">{{ 'Stop' if kavita.running else 'Start' }}</button></form>
+        <form method="post" action="{{ url_for('config_page') }}"><input type="hidden" name="k_user" value=""><button type="submit" name="action" value="kavita_install" class="btn btn-neutral" title="Download the latest Kavita; your account, library and settings are kept">Update Kavita</button></form>
+        <form method="post" action="{{ url_for('config_page') }}"><button type="submit" name="action" value="kavita_remove" class="btn btn-caution" onclick="return confirm('Remove Kavita? Its account and reading progress are deleted; your comics are kept.')">Remove</button></form>
+      </div>
+      <form method="post" action="{{ url_for('config_page') }}" class="form-check">
+        <input type="hidden" name="action" value="kavita_autostart">
+        <input class="form-check-input" type="checkbox" id="kAuto" name="on" value="1" {{ 'checked' if library.kavita_autostart }} onchange="this.form.submit()">
+        <label class="form-check-label" for="kAuto">Start Kavita together with {{ app_name }}</label>
+      </form>
+      {% else %}
+      <form method="post" action="{{ url_for('config_page') }}" autocomplete="off" id="kInstallForm">
+        <input type="hidden" name="action" value="kavita_install">
+        <div class="row g-3 align-items-end">
+          <div class="col-auto"><label class="form-label" for="kUser">Kavita username</label>
+            <input type="text" class="form-control" id="kUser" name="k_user" required minlength="3" maxlength="30" pattern="[A-Za-z0-9._-]+" style="width:180px"></div>
+          <div class="col-auto"><label class="form-label" for="kPw">Kavita password</label>
+            <input type="password" class="form-control" id="kPw" name="k_password" required minlength="6" autocomplete="new-password" style="width:180px"></div>
+          <div class="col-auto"><label class="form-label" for="kComics">Comics folder</label>
+            <input type="text" class="form-control" id="kComics" name="k_comics" value="{{ library.comics_folder or '%APPDIR%/library/Comics' }}" style="width:300px"></div>
+          <div class="col-auto"><button type="submit" class="btn btn-go" id="kInstallBtn">Install Kavita</button></div>
+        </div>
+        <div class="form-text">About 120 MB from Kavita's official GitHub release (checksum-checked), installed in the <code>kavita</code>
+          folder here - nothing is installed on Windows. It sets up the account and library for you, and new tasks move
+          finished downloads to the comics folder. <code>%APPDIR%</code> = this program's folder (stays portable).</div>
+      </form>
+      {% endif %}
+      <div id="kJob" class="alert alert-info mt-3 mb-0" {{ '' if kavita.job.running else 'hidden' }}>{{ kavita.job.step }}</div>
+      {% if kavita.job.error %}<div class="alert alert-danger mt-3 mb-0">Install failed: {{ kavita.job.error }}</div>{% endif %}
+    </div></section>
+    <script>
+      (function () {
+        var box = document.getElementById('kJob');
+        function poll() {
+          fetch('/api/kavita/status').then(function (r) { return r.json(); }).then(function (s) {
+            if (s.job.running) { box.hidden = false; box.textContent = s.job.step; setTimeout(poll, 1500); }
+            else if (!box.hidden) location.reload();
+          }).catch(function () { setTimeout(poll, 3000); });
+        }
+        if (!box.hidden) poll();
+        var f = document.getElementById('kInstallForm');
+        if (f) f.addEventListener('submit', function () { document.getElementById('kInstallBtn').disabled = true; });
+      })();
+    </script>
+    <section class="card shadow-sm mb-3"><div class="card-body">
+      <h2 class="card-title">Reading library</h2>
+      <p class="text-muted">For reading downloads in a comic reader such as <a href="https://www.kavitareader.com/" target="_blank" rel="noopener">Kavita</a> (also on your phone).</p>
+      <form method="post" action="{{ url_for('config_page') }}" autocomplete="off">
+        <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="comicinfo" name="comicinfo" value="1" {{ 'checked' if library.comicinfo }}>
+          <label class="form-check-label" for="comicinfo">Add <code>ComicInfo.xml</code> (title, artist, tags, language, pages, source link) to each new .cbz / .zip</label></div>
+        <div class="row g-3 align-items-end">
+          <div class="col-auto"><label class="form-label" for="kavitaUrl">Kavita address</label>
+            <input type="text" class="form-control" id="kavitaUrl" name="kavita_url" value="{{ library.kavita_url }}" placeholder="http://127.0.0.1:5000" style="width:260px"></div>
+          <div class="col-auto"><label class="form-label" for="kavitaKey">Kavita API key</label>
+            <input type="password" class="form-control" id="kavitaKey" name="kavita_key" placeholder="{{ 'saved - leave empty to keep' if library.kavita_key else 'from Kavita: Settings > Account' }}" style="width:260px"></div>
+          <div class="col-auto d-flex gap-2">
+            <button type="submit" name="action" value="library_settings" class="btn btn-go">Save</button>
+            <button type="submit" name="action" value="library_test" class="btn btn-neutral">Save &amp; rescan now</button></div>
+        </div>
+      </form>
+      <ul class="small text-muted mt-3 mb-0">
+        <li>With an address and key set, Kavita rescans after every run that finished downloads, so new galleries show up straight away.</li>
+        <li>Kavita needs each library folder to contain sub-folders - point its library at the folder <em>above</em> your downloads folder.</li>
+      </ul>
+    </div></section>
+    <section class="card shadow-sm mb-3"><div class="card-body">
+      <h2 class="card-title">Organise &amp; tag the library</h2>
+      <p class="text-muted">Looks up each gallery on its source site (details only - nothing is downloaded again) and writes the
+        full tags, characters, parody, group and artist into its ComicInfo.xml, so Kavita can filter by them. Then moves each
+        file into a folder named after its artist{% if library.comics_folder %} inside <code>{{ library.comics_folder }}</code>{% endif %}.</p>
+      <form method="post" action="{{ url_for('config_page') }}" class="mb-3">
+        <input type="hidden" name="action" value="organise_settings">
+        <div class="form-check"><input class="form-check-input" type="checkbox" id="orgAuto" name="organise_auto" value="1" {{ 'checked' if organise.auto }}>
+          <label class="form-check-label" for="orgAuto">Automatic: new files every 10 minutes, and a full check every Sunday at 4 am</label></div>
+        <div class="form-check mb-2"><input class="form-check-input" type="checkbox" id="orgArtist" name="organise_by_artist" value="1" {{ 'checked' if organise.by_artist }}>
+          <label class="form-check-label" for="orgArtist">Sort into artist folders</label></div>
+        <button type="submit" class="btn btn-neutral btn-sm">Save</button>
+      </form>
+      <form method="post" action="{{ url_for('config_page') }}">
+        <input type="hidden" name="action" value="organise_now">
+        <button type="submit" class="btn btn-go" id="orgBtn" {{ 'disabled' if organise.running }}>Organise &amp; tag now</button>
+      </form>
+      <div id="orgJob" class="alert alert-info mt-3 mb-0" {{ '' if organise.running else 'hidden' }}></div>
+      <div id="orgLast" class="small text-muted mt-2">{% if organise.last %}Last run: {{ organise.last }}{% endif %}</div>
+      <ul class="small text-muted mt-2 mb-0">
+        <li>A full first run takes a few seconds per gallery (the site limits how fast it can be asked). Files already tagged are skipped next time.</li>
+        <li>Kavita shows the parody as <em>Genre</em>, and the tags under <em>Tags</em>.</li>
+      </ul>
+    </div></section>
+    <script>
+      (function () {
+        var box = document.getElementById('orgJob'), last = document.getElementById('orgLast');
+        function poll() {
+          fetch('/api/library/organise/status').then(function (r) { return r.json(); }).then(function (s) {
+            if (s.running) {
+              box.hidden = false;
+              box.textContent = 'Working: ' + s.done + ' of ' + s.total + ' - tagged ' + s.tagged + ', moved ' + s.moved +
+                (s.failed ? ', ' + s.failed + ' failed' : '') + '. ' + s.step;
+              setTimeout(poll, 3000);
+            } else if (!box.hidden) { box.hidden = true; last.textContent = s.last ? 'Last run: ' + s.last : '';
+              document.getElementById('orgBtn').disabled = false; }
+          }).catch(function () { setTimeout(poll, 5000); });
+        }
+        if (!box.hidden) poll();
+      })();
+    </script>
+    <section class="card shadow-sm"><div class="card-body">
+      <h2 class="card-title">Add ComicInfo.xml to existing files</h2>
+      <p class="text-muted">For .cbz / .zip files downloaded before this was switched on. Details come from the file name (title, artist, language). Files that already have one are left alone.</p>
+      <form method="post" action="{{ url_for('config_page') }}" class="d-flex gap-2 flex-wrap">
+        <input type="hidden" name="action" value="comicinfo_backfill">
+        <input type="text" class="form-control" name="folder" placeholder="E:/Comics" required style="max-width:360px">
+        <button type="submit" class="btn btn-neutral" onclick="return confirm('Add ComicInfo.xml to every .cbz/.zip in this folder that has none?')">Add to files in this folder</button>
+      </form>
+    </div></section>
+  </div>
+
+  <div class="tab-pane fade" id="tabSecurity" role="tabpanel">
+    <section class="card shadow-sm"><div class="card-body">
+      <h2 class="card-title">Password</h2>
+      <p class="text-muted">{% if has_password %}A password is set: every browser and device signs in once (remembered for 30 days).{% else %}No password: anyone who can open this address can use {{ app_name }}. Set one if you open it from other devices.{% endif %}</p>
+      <form method="post" action="{{ url_for('config_page') }}" autocomplete="off">
+        <input type="hidden" name="action" value="password_set">
+        <div class="row g-3 align-items-end">
+          <div class="col-auto"><label class="form-label" for="pw1">{{ 'New password' if has_password else 'Password' }}</label>
+            <input type="password" class="form-control" id="pw1" name="password" minlength="4" required autocomplete="new-password" style="width:220px"></div>
+          <div class="col-auto"><label class="form-label" for="pw2">Type it again</label>
+            <input type="password" class="form-control" id="pw2" name="password2" minlength="4" required autocomplete="new-password" style="width:220px"></div>
+          <div class="col-auto"><button type="submit" class="btn btn-go">{{ 'Change password' if has_password else 'Set password' }}</button></div>
+        </div>
+      </form>
+      {% if has_password %}
+      <div class="d-flex gap-2 mt-3">
+        <form method="post" action="{{ url_for('config_page') }}"><input type="hidden" name="action" value="password_clear">
+          <button type="submit" class="btn btn-caution" onclick="return confirm('Remove the password?')">Remove password</button></form>
+        <form method="post" action="{{ url_for('logout') }}"><button type="submit" class="btn btn-neutral">Sign out here</button></form>
+      </div>
+      {% endif %}
+      <ul class="small text-muted mt-3 mb-0">
+        <li>Forgot it? Delete <code>config\password.txt</code> in the program folder and refresh.</li>
+        <li>Over Tailscale only your own devices can reach {{ app_name }} anyway; the password is extra protection.</li>
+      </ul>
+    </div></section>
+  </div>
+
+  <div class="tab-pane fade" id="tabUI" role="tabpanel">
+    <form method="post" action="{{ url_for('config_page') }}" enctype="multipart/form-data" id="uiForm">
+    <section class="card shadow-sm mb-3"><div class="card-body">
+      <h2 class="card-title">Look</h2>
+      <p class="text-muted">Your own font, colours and background. Changes show straight away as a preview; <strong>Save</strong>
+        keeps them (for every device you open {{ app_name }} on). The dark/light switch still works - your colours apply to both.</p>
+      <div class="row g-3 align-items-end mb-2">
+        <div class="col-auto"><label class="form-label" for="uiFont">Font</label>
+          <select class="form-select" id="uiFont" name="font" style="width:220px">
+            <option value="">Standard (Aptos / system)</option>
+            {% for f in ui_fonts %}<option value="{{ f }}" style="font-family:'{{ f }}'" {{ 'selected' if ui.font == f }}>{{ f }}</option>{% endfor %}
+            <option value="custom" {{ 'selected' if ui.font and ui.font not in ui_fonts }}>Other (type its name)…</option>
+          </select></div>
+        <div class="col-auto" id="uiFontCustomBox" {{ '' if ui.font and ui.font not in ui_fonts else 'hidden' }}><label class="form-label" for="uiFontCustom">Font name</label>
+          <input type="text" class="form-control" id="uiFontCustom" name="font_custom" value="{{ ui.font if ui.font and ui.font not in ui_fonts else '' }}" placeholder="e.g. Roboto" style="width:200px"></div>
+        <div class="col-auto"><label class="form-label" for="uiScale">Text size <span id="uiScaleVal">{{ ui.scale or 100 }}%</span></label>
+          <input type="range" class="form-range" id="uiScale" name="scale" min="80" max="140" step="5" value="{{ ui.scale or 100 }}" style="width:200px"></div>
+        <div class="col-auto"><label class="form-label" for="uiCorners">Corners</label>
+          <select class="form-select" id="uiCorners" name="corners" style="width:160px">
+            <option value="">Standard</option><option value="square" {{ 'selected' if ui.corners == 'square' }}>Square</option>
+            <option value="round" {{ 'selected' if ui.corners == 'round' }}>Extra round</option></select></div>
+      </div>
+      <div class="form-text mb-3">A font only shows if it's installed on the device viewing the page (others use the standard font).</div>
+      <h3 class="h6 text-uppercase text-muted mt-3">Colours <span class="fw-normal text-lowercase">- switch on the ones you want to change</span></h3>
+      <div class="ui-grid">
+          <div class="ui-row"><label class="form-check-label ui-lbl" for="ui_text">{{ ui_colours['text'][0] }}
+            <span class="form-text d-block mt-0">{{ ui_colours['text'][1] }}</span></label>
+            <input type="color" class="form-control form-control-color" id="ui_text" data-hex="ui_text_hex" value="{{ ui.get('text', '#eef1f5') }}" aria-label="Pick colour">
+            <input type="text" class="form-control ui-hex" id="ui_text_hex" name="text" value="{{ ui.get('text', '#eef1f5') }}" pattern="#[0-9A-Fa-f]{6}" maxlength="7" spellcheck="false" aria-label="Hex code" placeholder="#RRGGBB">
+            <div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" role="switch" id="ui_text_on" name="text_on" value="1" {{ 'checked' if ui.get('text') }}>
+              <label class="form-check-label" for="ui_text_on">Use</label></div></div>
+          <div class="ui-row"><label class="form-check-label ui-lbl" for="ui_muted">{{ ui_colours['muted'][0] }}
+            <span class="form-text d-block mt-0">{{ ui_colours['muted'][1] }}</span></label>
+            <input type="color" class="form-control form-control-color" id="ui_muted" data-hex="ui_muted_hex" value="{{ ui.get('muted', '#9aa4b2') }}" aria-label="Pick colour">
+            <input type="text" class="form-control ui-hex" id="ui_muted_hex" name="muted" value="{{ ui.get('muted', '#9aa4b2') }}" pattern="#[0-9A-Fa-f]{6}" maxlength="7" spellcheck="false" aria-label="Hex code" placeholder="#RRGGBB">
+            <div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" role="switch" id="ui_muted_on" name="muted_on" value="1" {{ 'checked' if ui.get('muted') }}>
+              <label class="form-check-label" for="ui_muted_on">Use</label></div></div>
+          <div class="ui-row"><label class="form-check-label ui-lbl" for="ui_heading">{{ ui_colours['heading'][0] }}
+            <span class="form-text d-block mt-0">{{ ui_colours['heading'][1] }}</span></label>
+            <input type="color" class="form-control form-control-color" id="ui_heading" data-hex="ui_heading_hex" value="{{ ui.get('heading', '#eef1f5') }}" aria-label="Pick colour">
+            <input type="text" class="form-control ui-hex" id="ui_heading_hex" name="heading" value="{{ ui.get('heading', '#eef1f5') }}" pattern="#[0-9A-Fa-f]{6}" maxlength="7" spellcheck="false" aria-label="Hex code" placeholder="#RRGGBB">
+            <div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" role="switch" id="ui_heading_on" name="heading_on" value="1" {{ 'checked' if ui.get('heading') }}>
+              <label class="form-check-label" for="ui_heading_on">Use</label></div></div>
+          <div class="ui-row"><label class="form-check-label ui-lbl" for="ui_accent">{{ ui_colours['accent'][0] }}
+            <span class="form-text d-block mt-0">{{ ui_colours['accent'][1] }}</span></label>
+            <input type="color" class="form-control form-control-color" id="ui_accent" data-hex="ui_accent_hex" value="{{ ui.get('accent', '#f97316') }}" aria-label="Pick colour">
+            <input type="text" class="form-control ui-hex" id="ui_accent_hex" name="accent" value="{{ ui.get('accent', '#f97316') }}" pattern="#[0-9A-Fa-f]{6}" maxlength="7" spellcheck="false" aria-label="Hex code" placeholder="#RRGGBB">
+            <div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" role="switch" id="ui_accent_on" name="accent_on" value="1" {{ 'checked' if ui.get('accent') }}>
+              <label class="form-check-label" for="ui_accent_on">Use</label></div></div>
+          <div class="ui-row"><label class="form-check-label ui-lbl" for="ui_link">{{ ui_colours['link'][0] }}
+            <span class="form-text d-block mt-0">{{ ui_colours['link'][1] }}</span></label>
+            <input type="color" class="form-control form-control-color" id="ui_link" data-hex="ui_link_hex" value="{{ ui.get('link', '#7cc4ff') }}" aria-label="Pick colour">
+            <input type="text" class="form-control ui-hex" id="ui_link_hex" name="link" value="{{ ui.get('link', '#7cc4ff') }}" pattern="#[0-9A-Fa-f]{6}" maxlength="7" spellcheck="false" aria-label="Hex code" placeholder="#RRGGBB">
+            <div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" role="switch" id="ui_link_on" name="link_on" value="1" {{ 'checked' if ui.get('link') }}>
+              <label class="form-check-label" for="ui_link_on">Use</label></div></div>
+          <div class="ui-row"><label class="form-check-label ui-lbl" for="ui_btn_text">{{ ui_colours['btn_text'][0] }}
+            <span class="form-text d-block mt-0">{{ ui_colours['btn_text'][1] }}</span></label>
+            <input type="color" class="form-control form-control-color" id="ui_btn_text" data-hex="ui_btn_text_hex" value="{{ ui.get('btn_text', '#ffffff') }}" aria-label="Pick colour">
+            <input type="text" class="form-control ui-hex" id="ui_btn_text_hex" name="btn_text" value="{{ ui.get('btn_text', '#ffffff') }}" pattern="#[0-9A-Fa-f]{6}" maxlength="7" spellcheck="false" aria-label="Hex code" placeholder="#RRGGBB">
+            <div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" role="switch" id="ui_btn_text_on" name="btn_text_on" value="1" {{ 'checked' if ui.get('btn_text') }}>
+              <label class="form-check-label" for="ui_btn_text_on">Use</label></div></div>
+          <div class="ui-row"><label class="form-check-label ui-lbl" for="ui_tip_text">{{ ui_colours['tip_text'][0] }}
+            <span class="form-text d-block mt-0">{{ ui_colours['tip_text'][1] }}</span></label>
+            <input type="color" class="form-control form-control-color" id="ui_tip_text" data-hex="ui_tip_text_hex" value="{{ ui.get('tip_text', '#ffffff') }}" aria-label="Pick colour">
+            <input type="text" class="form-control ui-hex" id="ui_tip_text_hex" name="tip_text" value="{{ ui.get('tip_text', '#ffffff') }}" pattern="#[0-9A-Fa-f]{6}" maxlength="7" spellcheck="false" aria-label="Hex code" placeholder="#RRGGBB">
+            <div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" role="switch" id="ui_tip_text_on" name="tip_text_on" value="1" {{ 'checked' if ui.get('tip_text') }}>
+              <label class="form-check-label" for="ui_tip_text_on">Use</label></div></div>
+          <div class="ui-row"><label class="form-check-label ui-lbl" for="ui_tip_bg">{{ ui_colours['tip_bg'][0] }}
+            <span class="form-text d-block mt-0">{{ ui_colours['tip_bg'][1] }}</span></label>
+            <input type="color" class="form-control form-control-color" id="ui_tip_bg" data-hex="ui_tip_bg_hex" value="{{ ui.get('tip_bg', '#111827') }}" aria-label="Pick colour">
+            <input type="text" class="form-control ui-hex" id="ui_tip_bg_hex" name="tip_bg" value="{{ ui.get('tip_bg', '#111827') }}" pattern="#[0-9A-Fa-f]{6}" maxlength="7" spellcheck="false" aria-label="Hex code" placeholder="#RRGGBB">
+            <div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" role="switch" id="ui_tip_bg_on" name="tip_bg_on" value="1" {{ 'checked' if ui.get('tip_bg') }}>
+              <label class="form-check-label" for="ui_tip_bg_on">Use</label></div></div>
+          <div class="ui-row"><label class="form-check-label ui-lbl" for="ui_bg">{{ ui_colours['bg'][0] }}
+            <span class="form-text d-block mt-0">{{ ui_colours['bg'][1] }}</span></label>
+            <input type="color" class="form-control form-control-color" id="ui_bg" data-hex="ui_bg_hex" value="{{ ui.get('bg', '#07090d') }}" aria-label="Pick colour">
+            <input type="text" class="form-control ui-hex" id="ui_bg_hex" name="bg" value="{{ ui.get('bg', '#07090d') }}" pattern="#[0-9A-Fa-f]{6}" maxlength="7" spellcheck="false" aria-label="Hex code" placeholder="#RRGGBB">
+            <div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" role="switch" id="ui_bg_on" name="bg_on" value="1" {{ 'checked' if ui.get('bg') }}>
+              <label class="form-check-label" for="ui_bg_on">Use</label></div></div>
+          <div class="ui-row"><label class="form-check-label ui-lbl" for="ui_panel">{{ ui_colours['panel'][0] }}
+            <span class="form-text d-block mt-0">{{ ui_colours['panel'][1] }}</span></label>
+            <input type="color" class="form-control form-control-color" id="ui_panel" data-hex="ui_panel_hex" value="{{ ui.get('panel', '#0d1117') }}" aria-label="Pick colour">
+            <input type="text" class="form-control ui-hex" id="ui_panel_hex" name="panel" value="{{ ui.get('panel', '#0d1117') }}" pattern="#[0-9A-Fa-f]{6}" maxlength="7" spellcheck="false" aria-label="Hex code" placeholder="#RRGGBB">
+            <div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" role="switch" id="ui_panel_on" name="panel_on" value="1" {{ 'checked' if ui.get('panel') }}>
+              <label class="form-check-label" for="ui_panel_on">Use</label></div></div>
+      </div>
+    </div></section>
+
+    <section class="card shadow-sm mb-3"><div class="card-body">
+      <h2 class="card-title">Fonts for parts of the page</h2>
+      <p class="text-muted">Type the name of a font <strong>installed on your device</strong> (Windows: Settings &gt; Personalisation &gt; Fonts)
+        and pick its weight. Leave a name empty to use the font above. Devices without that font installed show the standard font.</p>
+      <datalist id="uiFontList">{% for f in ui_fonts %}<option value="{{ f }}">{% endfor %}</datalist>
+      {% for role, (label, sel) in ui_roles.items() %}
+      <div class="ui-row">
+        <label class="ui-lbl" for="rf_{{ role }}">{{ label }}</label>
+        <input type="text" class="form-control" id="rf_{{ role }}" name="rf_{{ role }}" list="uiFontList" value="{{ ui.get('rf_' ~ role, '') }}"
+               placeholder="font name, e.g. Segoe UI" style="max-width:220px" maxlength="40">
+        <select class="form-select" name="rw_{{ role }}" aria-label="{{ label }} weight" style="max-width:160px">
+          {% for w, wl in ui_weights.items() %}<option value="{{ w }}" {{ 'selected' if ui.get('rw_' ~ role, 400) == w }}>{{ wl }} ({{ w }})</option>{% endfor %}
+        </select>
+      </div>
+      {% endfor %}
+      <div class="form-check form-switch mt-3"><input class="form-check-input" type="checkbox" role="switch" id="uiCaps" name="caps" value="1" {{ 'checked' if ui.caps }}>
+        <label class="form-check-label" for="uiCaps">ALL-CAPS for titles, tabs and buttons <span class="text-muted">(tooltips and task names keep their normal text)</span></label></div>
+    </div></section>
+
+    <section class="card shadow-sm mb-3"><div class="card-body">
+      <h2 class="card-title">Background pictures</h2>
+      <p class="text-muted">Optional pictures for the <strong>page</strong> (behind everything) and the <strong>panels</strong>
+        (cards, side bar, top bar). Each also keeps its colour from above as a backing.</p>
+
+      <h3 class="h6 text-uppercase text-muted mt-3">Page picture {% if ui_has_bg %}<span class="badge text-bg-success">set</span>{% endif %}</h3>
+      <div class="row g-3 align-items-end">
+        <div class="col-auto"><label class="form-label" for="uiBgFile">{{ 'Replace picture' if ui_has_bg else 'Picture' }} <span class="text-muted fw-normal">(.jpg .png .webp .gif, max 10 MB)</span></label>
+          <input type="file" class="form-control" id="uiBgFile" name="bg_file" accept=".jpg,.jpeg,.png,.webp,.gif" style="max-width:340px"></div>
+        <div class="col-auto"><label class="form-label" for="uiBgFit">Position</label>
+          <select class="form-select" id="uiBgFit" name="bg_fit" style="width:150px">
+            {% set cur = {'contain': 'fit'}.get(ui.bg_fit, ui.bg_fit) or 'fill' %}
+            {% for v, (label, css) in ui_fits.items() %}<option value="{{ v }}" {{ 'selected' if cur == v }}>{{ label }}</option>{% endfor %}</select></div>
+        <div class="col-auto"><label class="form-label" for="uiDim">Darken <span id="uiDimVal">{{ ui.bg_dim or 0 }}%</span></label>
+          <input type="range" class="form-range" id="uiDim" name="bg_dim" min="0" max="90" step="5" value="{{ ui.bg_dim or 0 }}" style="width:150px"></div>
+        <div class="col-auto"><label class="form-label" for="uiSee">See-through panels <span id="uiSeeVal">{{ ui.panel_see or 0 }}%</span></label>
+          <input type="range" class="form-range" id="uiSee" name="panel_see" min="0" max="70" step="5" value="{{ ui.panel_see or 0 }}" style="width:150px"></div>
+        <div class="col-auto"><div class="form-check mb-2"><input class="form-check-input" type="checkbox" id="uiBlur" name="blur" value="1" {{ 'checked' if ui.blur }}>
+          <label class="form-check-label" for="uiBlur">Blur behind panels</label></div></div>
+        {% if ui_has_bg %}<div class="col-auto"><button type="submit" name="action" value="ui_bg_remove" class="btn btn-neutral" formnovalidate>Remove page picture</button></div>{% endif %}
+      </div>
+
+      <h3 class="h6 text-uppercase text-muted mt-4">Panel picture {% if ui_has_panel %}<span class="badge text-bg-success">set</span>{% endif %}</h3>
+      <div class="row g-3 align-items-end">
+        <div class="col-auto"><label class="form-label" for="uiPanelFile">{{ 'Replace picture' if ui_has_panel else 'Picture' }} <span class="text-muted fw-normal">(.jpg .png .webp .gif, max 10 MB)</span></label>
+          <input type="file" class="form-control" id="uiPanelFile" name="panel_file" accept=".jpg,.jpeg,.png,.webp,.gif" style="max-width:340px"></div>
+        <div class="col-auto"><label class="form-label" for="uiPanelFit">Position</label>
+          <select class="form-select" id="uiPanelFit" name="panel_fit" style="width:150px">
+            {% for v, (label, css) in ui_fits.items() %}<option value="{{ v }}" {{ 'selected' if (ui.panel_fit or 'fill') == v }}>{{ label }}</option>{% endfor %}</select></div>
+        <div class="col-auto"><label class="form-label" for="uiPanelDim">Darken <span id="uiPanelDimVal">{{ ui.panel_dim or 0 }}%</span></label>
+          <input type="range" class="form-range" id="uiPanelDim" name="panel_dim" min="0" max="90" step="5" value="{{ ui.panel_dim or 0 }}" style="width:150px"></div>
+        {% if ui_has_panel %}<div class="col-auto"><button type="submit" name="action" value="ui_panel_remove" class="btn btn-neutral" formnovalidate>Remove panel picture</button></div>{% endif %}
+      </div>
+      <div class="form-text mt-2"><strong>Fill</strong> covers the area (may crop) · <strong>Fit</strong> shows the whole picture ·
+        <strong>Stretch</strong> fills it exactly (may distort) · <strong>Tile</strong> repeats it · <strong>Centre</strong> shows it once at its own size.
+        New pictures appear after <strong>Save look</strong>; position and darken preview straight away.</div>
+    </div></section>
+
+    <div class="d-flex gap-2 flex-wrap">
+      <button type="submit" name="action" value="ui_save" class="btn btn-go">Save look</button>
+      <button type="submit" name="action" value="ui_reset" class="btn btn-caution" formnovalidate onclick="return confirm('Go back to the standard look? Your colours, fonts and pictures are removed.')">Reset to standard</button>
+    </div>
+    </form>
+    <script>
+      (function () {
+        var f = document.getElementById('uiForm'), style = document.getElementById('uiCustom'), timer = null;
+        var token = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
+        function labels() {
+          document.getElementById('uiScaleVal').textContent = f.scale.value + '%';
+          document.getElementById('uiDimVal').textContent = f.bg_dim.value + '%';
+          document.getElementById('uiSeeVal').textContent = f.panel_see.value + '%';
+          document.getElementById('uiPanelDimVal').textContent = f.panel_dim.value + '%';
+          document.getElementById('uiFontCustomBox').hidden = f.font.value !== 'custom';
+        }
+        function preview() {
+          labels(); clearTimeout(timer);
+          timer = setTimeout(function () {
+            var data = new FormData(f); data.delete('bg_file'); data.delete('panel_file');
+            fetch('/api/ui/preview', { method: 'POST', headers: { 'X-CSRFToken': token }, body: data })
+              .then(function (r) { return r.text(); }).then(function (css) { style.textContent = css; }).catch(function () {});
+          }, 120);
+        }
+        f.addEventListener('input', function (e) {
+          var t = e.target, sw;
+          if (t.type === 'color') {          // picker -> hex box
+            document.getElementById(t.dataset.hex).value = t.value.toUpperCase();
+            sw = document.getElementById(t.id + '_on');
+          } else if (t.classList.contains('ui-hex')) {   // hex box -> picker (once it's a full #RRGGBB)
+            var v = t.value.trim(); if (v && v[0] !== '#') { v = '#' + v; t.value = v; }
+            var ok = /^#[0-9A-Fa-f]{6}$/.test(v);
+            t.classList.toggle('is-invalid', !!v && !ok);
+            if (ok) { document.getElementById(t.id.replace(/_hex$/, '')).value = v.toLowerCase(); sw = document.getElementById(t.id.replace(/_hex$/, '_on')); }
+          }
+          if (sw) sw.checked = true;
+          preview();
+        });
+        f.addEventListener('change', preview);
+      })();
+    </script>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script type="importmap">
+{ "imports": { "cm": "{{ url_for('static', filename='vendor/codemirror.bundle.js') }}" } }
+</script>
+<script src="{{ url_for('static', filename='config.js') }}"></script>
+<script type="module" src="{{ url_for('static', filename='config-editor.js') }}"></script>
+{% endblock %}

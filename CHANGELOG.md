@@ -1,0 +1,63 @@
+# Changelog
+
+## 1.4.2
+- Config > **About** is now its own tab: version, credits and licences, with buttons to read this app's licence,
+  the original project's licence and the third-party notices in the browser.
+- Credit and MIT licence notice for the original project Simple Site Rip is based on (README, `LICENSES`,
+  `THIRD-PARTY-NOTICES.txt`).
+
+## 1.4.1
+- **Fix:** Organise & tag no longer touches files whose source link is on a site that isn't in `organise_sources`
+  (for example chapters of a series in their own folders). Before, the weekly full check could move them into
+  artist folders.
+- Age rating: add `"organise_age_rating": {"<site>": "X18+"}` to `config/library.json` and Organise & tag writes
+  `<AgeRating>` into `ComicInfo.xml` for that site's files, including ones tagged before. Kavita uses it for its
+  age-rating filters and per-user age limits.
+
+## 1.4.0
+- Reading library: **Organise & tag** (Config > Library). Looks up each gallery on its source site (details only,
+  nothing is downloaded again), writes the full tags, characters, parody, group and artist into its `ComicInfo.xml`,
+  and moves each file into a folder named after its artist.
+- Runs by itself: new files in the comics folder every 10 minutes and a full check every Sunday at 4 am, plus an
+  **Organise & tag now** button with live progress. Files already tagged are skipped; galleries a site no longer has
+  are retried after 30 days. Kavita rescans after each run that changed something.
+- Files without a source link in their `ComicInfo.xml` can be matched by the ID at the start of their name: add
+  `"organise_sources": {"<site>": "https://<site address>/{id}/"}` to `config/library.json`, where `<site>` is the
+  prefix of the page names inside the file.
+
+## 1.3.0
+- Config > UI: personal font, text size, colours (text, headings, accent, links, buttons, tooltips, backgrounds), corners and a background picture, with live preview.
+- Config > UI: installed font + weight for titles, tabs & buttons, tooltips and body text; ALL-CAPS for titles, tabs and buttons.
+- Config > UI: hex codes for every colour; page and panel pictures with Fill / Fit / Stretch / Tile / Centre and darken.
+
+## 1.2.0
+- Reading library: `ComicInfo.xml` added to each new .cbz/.zip; Kavita rescan after runs; backfill for existing files.
+- One-click **Install Kavita** (optional, downloaded from Kavita's official release): account, library and rescans
+  set up automatically; Start/Stop/Update/Remove; starts with Simple Site Rip.
+- Phone: bottom tab bar; task list and task as separate screens; swipe to run/stop or archive; pull to refresh.
+- Links sent from the bookmarklet / Share Sheet can be added to a chosen task.
+- Today page shows covers of galleries saved today.
+
+## 1.1.0
+- Archive tasks: a box icon on each task hides it from All and the status views (and skips its schedule);
+  a new **Archived** view lists them. Bulk Archive / Unarchive in Select mode.
+- Message bell with unread count and a warning bar for problems that need attention.
+- Auto-retry failed URLs after a wait (Config > Task Scheduler), and the PC is kept awake while downloading.
+- Sort the task list; "Add URLs to this task"; warning when URLs are already in another task.
+- Deleted tasks go to a recycle bin for 30 days (Config > Backup & Restore > Recently deleted).
+- Home-screen app icon and full-screen mode on phones.
+- Stuck tasks restart automatically; interrupted tasks resume after a restart; optional start with Windows.
+- Per-task "When finished, move to" folder.
+- Optional password (Config > Security).
+- Today page: everything downloaded today across all tasks.
+- "Send to Simple Site Rip" bookmarklet and iPhone Shortcut instructions (Quick Download).
+
+## 1.0.0
+First public release.
+
+- Tasks with schedules, per-task download folder, split big URL lists, bulk actions.
+- Run tracker with per-gallery results, progress donut, Retry failed, safe Stop, run reports.
+- Troubleshooting bundle (secrets removed), DEBUG log per run.
+- Browser-cookie import and OAuth sign-in; ntfy / Discord notifications; low-disk stop.
+- Drafts kept between pages, Reset on every form, hover tips with examples, dark/light theme.
+- Portable Windows build: one folder, runs from USB, works offline.

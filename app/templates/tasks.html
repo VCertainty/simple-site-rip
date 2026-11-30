@@ -1,0 +1,337 @@
+{% extends "base.html" %}
+{% block title %}Tasks · {{ app_name }}{% endblock %}
+{% block body_class %}page-tasks{% endblock %}
+{% block main_class %}p-0{% endblock %}
+{% macro gd_options(prefix, cls) %}
+  {% set opts = [("--write-metadata", "Write metadata"), ("--write-info-json", "Save info JSON"), ("--write-tags", "Write tags"),
+                 ("--mtime date", "Set mtime from date"), ("--zip", "Store in ZIP"),
+                 ("--download-archive archive.sqlite", "Use archive DB"), ("--no-skip", "Don't skip existing"),
+                 ("-v", "Verbose"), ("--cookies cookies.txt", "Use cookies"), ("--cache-file gallery-dl-cache.sqlite3", "OAuth cache")] %}
+  <div class="opt-grid">
+    {% for flag, label in opts %}
+    <div class="form-check"><input class="form-check-input {{ cls }}" type="checkbox" id="{{ prefix }}{{ loop.index }}" data-flag="{{ flag }}">
+      <label class="form-check-label" for="{{ prefix }}{{ loop.index }}">{{ label }}</label></div>
+    {% endfor %}
+  </div>
+{% endmacro %}
+{% macro schedule_fields(prefix) %}
+  <div class="mb-3">
+    <label class="form-label d-block">Schedule</label>
+    <div class="form-check form-check-inline"><input class="form-check-input" type="radio" name="schedule_mode" id="{{ prefix }}ModeManual" value="manual" {% if prefix == 'c' %}checked{% endif %}>
+      <label class="form-check-label" for="{{ prefix }}ModeManual">Run once / on demand</label>
+      <div class="form-text mt-0">Only runs when you press Run.</div></div>
+    <div class="form-check form-check-inline"><input class="form-check-input" type="radio" name="schedule_mode" id="{{ prefix }}ModeCron" value="cron">
+      <label class="form-check-label" for="{{ prefix }}ModeCron">Recurring (cron)</label>
+      <div class="form-text mt-0">Runs by itself on a schedule, e.g. every night.</div></div>
+    <input type="text" id="{{ prefix }}Sched" name="schedule" class="form-control mt-2" placeholder="0 3 * * *" spellcheck="false">
+    <div class="form-text" id="{{ prefix }}SchedHelp"><code>0 3 * * *</code> = every night at 03:00 · <code>*/30 * * * *</code> = every 30 minutes</div>
+  </div>
+{% endmacro %}
+{% block content %}
+<div class="t-shell">
+
+  <aside class="t-sidebar" aria-label="Tasks">
+    <div class="t-sidebar-hd">
+      <span id="taskCount">{{ tasks|length }} task{{ '' if tasks|length == 1 else 's' }}</span>
+      <span class="d-flex gap-2 align-items-center">
+        <button type="button" id="btnSelect" class="t-hd-btn">&#9745; Select</button>
+        <button type="button" id="btnNew">+ New</button>
+      </span>
+    </div>
+    <div class="t-search">
+      <input type="search" id="taskSearch" class="form-control" placeholder="Filter tasks…" autocomplete="off" spellcheck="false">
+      <button type="button" id="taskSearchClear" class="t-search-clear" aria-label="Clear filter" hidden>&#10005;</button>
+    </div>
+    <div class="t-filter-row" id="taskFilterRow" role="group" aria-label="Show tasks by status">
+      <button type="button" class="t-filter-chip" data-filter="all">All</button>
+      <button type="button" class="t-filter-chip" data-filter="running"><span class="t-dot running"></span>Running</button>
+      <button type="button" class="t-filter-chip" data-filter="idle"><span class="t-dot idle-ok"></span>Idle</button>
+      <button type="button" class="t-filter-chip" data-filter="paused"><span class="t-dot paused"></span>Paused</button>
+      <button type="button" class="t-filter-chip" data-filter="error"><span class="t-dot error"></span>Error</button>
+      <button type="button" class="t-filter-chip" data-filter="archived"><span class="t-chip-ico"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9"/><path d="M10 13h4"/></svg></span>Archived</button>
+      <label class="t-sort"><span>Sort</span><select id="taskSort" class="form-select form-select-sm">
+        <option value="name">Name</option><option value="last">Last run</option>
+        <option value="urls">Most URLs</option><option value="failed">Most failed</option></select></label>
+    </div>
+
+    <div class="t-list">
+      {% for t in tasks %}
+      <button type="button" class="t-item{{ ' archived' if t.archived else '' }}" data-slug="{{ t.slug }}" data-name="{{ t.name }}" data-status="{{ t.status }}" data-archived="{{ '1' if t.archived else '0' }}"
+        data-schedule="{{ t.schedule }}" data-next-run="{{ t.next_run or '' }}" data-last-run="{{ t.last_run }}"
+        data-url-count="{{ t.url_count }}" data-command="{{ t.command }}" data-destination="{{ t.destination }}" data-move-to="{{ t.move_to }}"
+        data-has-archive="{{ '1' if t.has_archive else '0' }}" data-has-cookies="{{ '1' if t.has_cookies else '0' }}"
+        data-last-error="{{ t.last_error }}" data-timeout="{{ t.timeout }}" data-oauth-site="{{ t.oauth_site }}"
+        data-action-url="{{ url_for('task_action', slug=t.slug) }}" data-logs-dl-url="{{ url_for('download_task_logs', slug=t.slug) }}"
+        data-urls-api="{{ url_for('task_urls', slug=t.slug) }}" data-history-api="{{ url_for('task_history', slug=t.slug) }}">
+        <span class="t-item-name">{{ t.name }}</span>
+        <span class="t-item-meta">
+          <span class="t-dot {{ 'idle-ok' if t.status == 'idle' and t.last_run else t.status }}" data-sstatus></span>
+          <span data-stext>{{ t.status }}</span>
+          <span class="t-item-meta-sep">·</span><span>{{ t.url_count }} URL{{ '' if t.url_count == 1 else 's' }}</span>
+          {% if t.schedule %}<span class="t-item-meta-sep">·</span><span class="t-item-next"></span>{% endif %}
+          <span class="t-item-prog" data-prog></span>
+        </span>
+        <span class="t-item-bar" hidden><i></i></span>
+        <span class="t-item-arch" role="button" tabindex="0" data-arch
+          aria-label="{{ 'Unarchive' if t.archived else 'Archive' }} {{ t.name }}"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9"/><path d="M10 13h4"/></svg></span>
+      </button>
+      {% else %}
+      <p class="t-empty-list">No tasks yet. Press <strong>+ New</strong> to make one.</p>
+      {% endfor %}
+    </div>
+
+    <form id="fBulk" method="post" action="{{ url_for('tasks_bulk') }}" class="t-bulk" hidden>
+      <div class="t-bulk-hd"><span id="bulkCount">0 selected</span>
+        <span class="d-flex gap-1"><button type="button" id="bulkAll" class="t-hd-btn">All</button><button type="button" id="bulkNone" class="t-hd-btn">None</button></span></div>
+      <div class="t-bulk-acts">
+        <button type="submit" name="action" value="run" class="t-btn t-btn-run">&#9658; Run</button>
+        <button type="submit" name="action" value="stop" class="t-btn t-btn-stop">&#9632; Stop</button>
+        <button type="submit" name="action" value="pause" class="t-btn t-btn-pause">&#10074;&#10074; Pause</button>
+        <button type="submit" name="action" value="unpause" class="t-btn t-btn-action">&#9658; Unpause</button>
+        <button type="submit" name="action" value="archive" class="t-btn t-btn-action">Archive</button>
+        <button type="submit" name="action" value="unarchive" class="t-btn t-btn-action">Unarchive</button>
+        <button type="submit" name="action" value="delete" class="t-btn t-btn-danger">&#128465; Delete</button>
+      </div>
+      <div id="bulkSlugs"></div>
+    </form>
+
+    <div class="t-disk-box" id="queueBox">
+      <div class="t-disk-label"><span>Task queue</span><span class="t-disk-label-val" id="queueVal">0 / {{ task_concurrent_max }} running</span></div>
+      <div class="t-disk-track"><div class="t-disk-fill t-queue-fill" id="queueFill"></div></div>
+      <div class="t-disk-sub" id="queueSub">Idle</div>
+    </div>
+    <div class="t-disk-box" id="diskBox">
+      <div class="t-disk-label"><span>Downloads disk</span><span class="t-disk-label-val" id="diskVal">—</span></div>
+      <div class="t-disk-track"><div class="t-disk-fill" id="diskFill"></div></div>
+      <div class="t-disk-sub" id="diskSub">…</div>
+    </div>
+  </aside>
+
+  <section class="t-main">
+    <div id="pEmpty" class="t-placeholder">
+      <img src="{{ url_for('static', filename='logo.svg') }}" alt="" width="72" height="72">
+      <p>Pick a task on the left, or press <strong>+ New</strong>.</p>
+    </div>
+
+    <!-- New task -->
+    <div id="pNew" class="t-body" hidden>
+      <h1 class="t-page-title">New task</h1>
+      <form method="post" action="{{ url_for('tasks') }}" id="fCreate" enctype="multipart/form-data">
+        <input type="hidden" name="editing_flag" value="0">
+        <div class="row g-4">
+          <div class="col-lg-5">
+            <div class="mb-3">
+              <label class="form-label" for="cName">Task name</label>
+              <input type="text" id="cName" name="name" class="form-control" required>
+              <div class="form-text">Shown in the task list. Example: <code>Siterip XYZ Example</code></div>
+            </div>
+            <div class="mb-3">
+              <label class="form-label" for="cUrls">URLs <span class="text-muted fw-normal">(one per line)</span></label>
+              <textarea id="cUrls" name="urls" class="form-control" rows="7" placeholder="https://example.com/gallery/1&#10;https://example.com/artist/name" spellcheck="false"></textarea>
+              <label class="form-label small text-muted mt-2 mb-1" for="cUrlsFile">Or upload a .txt file (up to 10 MB):</label>
+              <input type="file" id="cUrlsFile" name="urls_file" class="form-control" accept=".txt,.csv">
+            </div>
+            <div class="mb-3">
+              <label class="form-label" for="cDest">Download folder <span class="text-muted fw-normal">(optional)</span></label>
+              <input type="text" id="cDest" name="destination" class="form-control" placeholder="{{ downloads_root }}" spellcheck="false" autocomplete="off">
+              <div class="form-text">Empty = the default folder (shown greyed out in the box).</div>
+            </div>
+            <div class="mb-3">
+              <label class="form-label" for="cMoveTo">When finished, move to <span class="text-muted fw-normal">(optional)</span></label>
+              <input type="text" id="cMoveTo" name="move_to" class="form-control" placeholder="E:/Finished" value="{{ comics_folder }}" spellcheck="false" autocomplete="off">
+              <div class="form-text">Optional. After each run, galleries finished in that run (the .cbz/.zip, or the folder) are moved here, e.g. E:/Finished.</div>
+            </div>
+            <div class="mb-3">
+              <label class="form-label" for="cSplit">Split into tasks</label>
+              <input type="number" id="cSplit" name="split_count" class="form-control" value="1" min="1" max="50" style="max-width:120px">
+              <div class="form-text">1 = one task. Higher = the URL list is shared out over that many tasks that download side by side.</div>
+            </div>
+            {{ schedule_fields('c') }}
+            <div class="mb-3">
+              <label class="form-label" for="cCookies">Cookies <span class="text-muted fw-normal">(optional)</span></label>
+              <input type="file" id="cCookies" name="cookies_file" class="form-control" accept=".txt">
+              <div class="form-text">A <code>cookies.txt</code> for sites that need you logged in.</div>
+            </div>
+            <div class="mb-0">
+              <label class="form-label" for="cOauthSite">OAuth site <span class="text-muted fw-normal">(optional)</span></label>
+              <select id="cOauthSite" name="oauth_site" class="form-select">
+                <option value="">None</option>
+                {% for key, label in oauth_sites.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="col-lg-7">
+            <label class="form-label">gallery-dl options</label>
+            {{ gd_options('cc', 'gdc') }}
+            <label class="form-label mt-3" for="cCmd">Command</label>
+            <textarea id="cCmd" class="form-control mono" rows="2" spellcheck="false"></textarea>
+            <div class="form-text"><code>--config</code> and <code>--destination</code> are added automatically when missing.</div>
+            <div class="cmd-presets" id="cPresets"></div>
+            <input type="hidden" id="cCmdH" name="command">
+            <div class="form-submit-row"><button type="submit" class="btn btn-go">&#10010; Create task</button></div>
+          </div>
+        </div>
+      </form>
+    </div>
+
+    <!-- Task -->
+    <div id="pTask" hidden>
+      <div class="t-det-hd">
+        <button type="button" class="m-back" id="mBack" aria-label="Back to the task list">&#8249; Tasks</button>
+        <div class="t-det-title"><span class="t-det-name" id="dName">—</span><span class="t-det-status" id="dStatus"></span></div>
+        <div class="t-tabs" role="tablist">
+          <button type="button" class="t-tab" data-tab="details" role="tab">Details</button>
+          <button type="button" class="t-tab" data-tab="logs" role="tab">Logs</button>
+          <button type="button" class="t-tab" data-tab="recent" role="tab">Recent</button>
+          <button type="button" class="t-tab" data-tab="stats" role="tab">Stats</button>
+          <button type="button" class="t-tab" data-tab="edit" role="tab">Edit</button>
+        </div>
+      </div>
+      <div class="t-body">
+
+        <div id="tDetails" hidden>
+          <div class="d-layout">
+            <aside class="d-side">
+              <div class="donut-card" id="donutCard">
+                <div class="donut-title">URLs in this task</div>
+                <div class="donut-wrap" id="donutWrap">
+                  <svg viewBox="0 0 220 220" role="img" aria-labelledby="donutAria">
+                    <title id="donutAria">Task progress</title>
+                    <defs><pattern id="hatchBroken" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)">
+                      <line x1="0" y1="0" x2="0" y2="6" stroke="rgba(0,0,0,0.45)" stroke-width="2"/></pattern></defs>
+                    <circle cx="110" cy="110" r="84" fill="none" stroke="var(--border-color)" stroke-width="24"/>
+                    <g id="donutSegs" transform="rotate(-90 110 110)"></g>
+                  </svg>
+                  <div class="donut-center"><div class="donut-num" id="donutNum">0</div><div class="donut-lbl" id="donutLbl">URLs left</div></div>
+                </div>
+                <ul class="donut-legend" id="donutLegend"></ul>
+                <div class="donut-note" id="donutNote"></div>
+              </div>
+            </aside>
+            <div class="d-main">
+              <section class="ck" id="ck" aria-live="polite">
+                <div class="ck-hd">
+                  <div class="ck-badge idle" id="ckBadge" aria-hidden="true"></div>
+                  <div class="ck-head-txt"><div class="ck-title" id="ckTitle">No runs yet</div><div class="ck-sub" id="ckSub">Press Run to start downloading.</div></div>
+                  <button type="button" class="ck-toggle" id="ckToggle" hidden>Hide all</button>
+                </div>
+                <div class="ck-bar" id="ckBar" hidden><i></i></div>
+                <div class="ck-list" id="ckList"></div>
+                <div class="ck-foot" id="ckFoot" hidden></div>
+              </section>
+
+              <div class="t-actions-group"><div class="t-group-label">Control</div>
+                <div class="t-actions-primary">
+                  <form id="fRun" method="post"><input type="hidden" name="action" value="run"><button type="submit" id="bRun" class="t-btn t-btn-run">&#9658; Run</button></form>
+                  <form id="fStop" method="post" hidden><input type="hidden" name="action" value="stop"><button type="submit" class="t-btn t-btn-stop">&#9632; Stop</button></form>
+                  <form id="fPause" method="post"><input type="hidden" name="action" value="pause"><button type="submit" id="bPause" class="t-btn t-btn-pause">&#10074;&#10074; Pause</button></form>
+                  <form id="fRetry" method="post" hidden><input type="hidden" name="action" value="retry_failed"><button type="submit" id="bRetry" class="t-btn t-btn-retry">&#8635; Retry failed</button></form>
+                </div>
+                <details class="t-addurls"><summary>+ Add URLs to this task</summary>
+                  <form id="fAddUrls" method="post"><input type="hidden" name="action" value="add_urls">
+                    <textarea name="urls" class="form-control" rows="3" spellcheck="false" placeholder="One URL per line. URLs already in this task are skipped."></textarea>
+                    <button type="submit" class="t-btn t-btn-action mt-2">Add</button></form>
+                </details>
+              </div>
+
+              <div class="t-actions-group"><div class="t-group-label">Task</div>
+                <dl class="row t-info mb-0">
+                  <dt class="col-4">Schedule</dt><dd class="col-8" id="dSched">—</dd>
+                  <dt class="col-4">Next run</dt><dd class="col-8" id="dNextRun">—</dd>
+                  <dt class="col-4">Last run</dt><dd class="col-8" id="dLastRun">Never</dd>
+                  <dt class="col-4">URLs</dt><dd class="col-8" id="dUrlCount">—</dd>
+                  <dt class="col-4">Download folder</dt><dd class="col-8 text-break" id="dDest">—</dd>
+                  <dt class="col-4">Timeout</dt><dd class="col-8" id="dTimeout">—</dd>
+                </dl>
+                <div id="dLastError" class="alert alert-danger mt-2" hidden><strong>Last error</strong><pre id="dLastErrorText"></pre></div>
+              </div>
+
+              <div class="t-actions-group"><div class="t-group-label">Tools</div>
+                <div class="t-actions-tools">
+                  <a id="bDlLogs" href="#" class="t-btn t-btn-action">&#8595; Download Logs (troubleshooting .zip)</a>
+                  <a id="bDlLogTxt" href="#" class="t-link-small">log only (.txt)</a>
+                  <form id="fDuplicate" method="post"><input type="hidden" name="action" value="duplicate"><button type="submit" class="t-btn t-btn-action">&#10697; Duplicate</button></form>
+                  <form id="fClearLogs" method="post" data-confirm="Clear all logs for this task?"><input type="hidden" name="action" value="clear_logs"><button type="submit" class="t-btn t-btn-muted">Clear Logs</button></form>
+                </div>
+              </div>
+
+              <div class="t-actions-group danger"><div class="t-group-label">Danger zone · cannot be undone</div>
+                <div class="t-actions-danger">
+                  <form id="fDeleteArchive" method="post" data-confirm="Delete the archive? The next run downloads everything again."><input type="hidden" name="action" value="delete_archive"><button type="submit" id="bDelArchive" class="t-btn t-btn-warn" hidden>Delete Archive</button></form>
+                  <form id="fDeleteCookies" method="post" data-confirm="Delete this task's cookies.txt?"><input type="hidden" name="action" value="delete_cookies"><button type="submit" id="bDelCookies" class="t-btn t-btn-warn" hidden>Delete Cookies</button></form>
+                  <form id="fDelete" method="post" data-confirm="Delete this task? Its URL list, logs and archive are removed. Downloaded files are kept."><input type="hidden" name="action" value="delete"><button type="submit" class="t-btn t-btn-danger">&#128465; Delete Task</button></form>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="tLogs" hidden>
+          <div id="logBox" class="log-box"><span class="text-muted">Loading…</span></div>
+          <div class="d-flex align-items-center justify-content-between mt-2 gap-2">
+            <small class="text-muted" id="logStatusText">Live · last 500 lines shown</small>
+            <button type="button" id="bLogToggle" class="btn btn-sm btn-neutral">Pause refresh</button>
+          </div>
+        </div>
+
+        <div id="tRecent" hidden>
+          <div class="d-flex align-items-center justify-content-between mb-3 gap-2">
+            <label class="sw" for="recentShow"><input type="checkbox" id="recentShow"><span class="sw-track" aria-hidden="true"></span><span class="sw-label">Show recent downloads</span></label>
+            <button type="button" id="bRecentRefresh" class="btn btn-sm btn-neutral">&#8635; Refresh</button>
+          </div>
+          <p class="text-muted mb-0" id="recentHint">Thumbnails of the latest downloaded files are hidden. Switch on to show them.</p>
+          <div id="recentGrid" class="r-grid" hidden></div>
+        </div>
+
+        <div id="tStats" hidden><div id="statsContent"><span class="text-muted">Loading…</span></div></div>
+
+        <div id="tEdit" hidden>
+          <form method="post" action="{{ url_for('tasks') }}" id="fEdit" enctype="multipart/form-data">
+            <input type="hidden" name="editing_flag" value="1">
+            <input type="hidden" id="eOrigSlug" name="original_slug">
+            <input type="hidden" id="eKeepUrls" name="keep_existing_urls" value="1">
+            <div class="row g-4">
+              <div class="col-lg-5">
+                <div class="mb-3"><label class="form-label" for="eName">Task name</label>
+                  <input type="text" id="eName" name="name" class="form-control" required></div>
+                <div class="mb-3">
+                  <label class="form-label" for="eUrls">URLs <span id="eUrlCntLbl" class="text-muted fw-normal"></span></label>
+                  <div id="urlGate" class="url-gate"><p id="urlGateMsg" class="text-muted mb-2"></p>
+                    <button type="button" id="bLoadUrls" class="btn btn-sm btn-neutral" hidden>Load for editing</button></div>
+                  <textarea id="eUrls" name="urls" class="form-control" rows="7" spellcheck="false" hidden></textarea>
+                  <label class="form-label small text-muted mt-2 mb-1" for="eUrlsFile">Or upload a .txt file to replace them (up to 10 MB):</label>
+                  <input type="file" id="eUrlsFile" name="urls_file" class="form-control" accept=".txt,.csv">
+                </div>
+                <div class="mb-3"><label class="form-label" for="eDest">Download folder</label>
+                  <input type="text" id="eDest" name="destination" class="form-control" placeholder="{{ downloads_root }}" spellcheck="false" autocomplete="off">
+                  <div class="form-text">Change it to send future downloads elsewhere. Files already downloaded stay where they are.</div></div>
+                <div class="mb-3"><label class="form-label" for="eMoveTo">When finished, move to</label>
+                  <input type="text" id="eMoveTo" name="move_to" class="form-control" placeholder="E:/Finished" spellcheck="false" autocomplete="off">
+                  <div class="form-text">Optional. After each run, galleries finished in that run (the .cbz/.zip, or the folder) are moved here, e.g. E:/Finished.</div></div>
+                {{ schedule_fields('e') }}
+                <div class="mb-3"><label class="form-label" for="eCookiesFile">Cookies</label>
+                  <div id="eCookieStatus" class="small mb-1"></div>
+                  <input type="file" id="eCookiesFile" name="cookies_file" class="form-control" accept=".txt"></div>
+                <div class="mb-0"><label class="form-label" for="eOauthSite">OAuth site</label>
+                  <select id="eOauthSite" name="oauth_site" class="form-select"><option value="">None</option>
+                    {% for key, label in oauth_sites.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
+              </div>
+              <div class="col-lg-7">
+                <label class="form-label">gallery-dl options</label>
+                {{ gd_options('ec', 'gde') }}
+                <label class="form-label mt-3" for="eCmd">Command</label>
+                <textarea id="eCmd" class="form-control mono" rows="2" spellcheck="false"></textarea>
+                <div class="cmd-presets" id="ePresets"></div>
+                <input type="hidden" id="eCmdH" name="command">
+                <div class="form-submit-row"><button type="submit" class="btn btn-go">&#10003; Save changes</button></div>
+              </div>
+            </div>
+          </form>
+        </div>
+
+      </div>
+    </div>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='tasks.js') }}"></script>{% endblock %}

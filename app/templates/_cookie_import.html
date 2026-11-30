@@ -1,0 +1,94 @@
+
+<!-- ── Import cookies from a browser ─────────────────────────────────── -->
+<div class="card shadow-sm border-secondary mt-4" id="bcCard">
+  <div class="card-body">
+    <h2 class="card-title mb-1">Import cookies from your browser</h2>
+    <p class="text-muted mb-3">
+      For sites that need you logged in (favourites, bookmarks, Cloudflare checks). The app looks in the usual places
+      where Opera, Chrome, Edge, Brave and Firefox keep their cookies, takes only the cookies for the site you enter,
+      and saves them as the chosen tasks' <code>cookies.txt</code>. Cookie values are never shown or logged.
+    </p>
+    <div id="bcBrowsers" class="bc-browsers"><span class="text-muted">Looking for browsers…</span></div>
+    <div class="row g-3 mt-1">
+      <div class="col-md-4">
+        <label class="form-label" for="bcBrowser">Browser</label>
+        <select id="bcBrowser" class="form-select"></select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label" for="bcProfile">Profile</label>
+        <select id="bcProfile" class="form-select"></select>
+      </div>
+      <div class="col-md-5">
+        <label class="form-label" for="bcDomain">Site</label>
+        <input id="bcDomain" class="form-control" list="bcDomains" placeholder="example.com" autocomplete="off" spellcheck="false">
+        <datalist id="bcDomains">
+          <option value="x.com"><option value="instagram.com"><option value="pixiv.net"><option value="deviantart.com">
+          <option value="reddit.com"><option value="tumblr.com"><option value="patreon.com"><option value="artstation.com">
+        </datalist>
+      </div>
+    </div>
+    <label class="form-label mt-3 d-block">Save into these tasks</label>
+    <div class="bc-tasks">
+      {% for task in tasks %}
+      <div class="form-check"><input class="form-check-input bc-task" type="checkbox" id="bc_{{ task.slug }}" value="{{ task.slug }}">
+        <label class="form-check-label" for="bc_{{ task.slug }}">{{ task.name }}</label></div>
+      {% else %}<span class="text-muted">No tasks yet.</span>{% endfor %}
+    </div>
+    <div class="form-submit-row">
+      <button type="button" class="btn btn-go" id="bcImport">&#8595; Import cookies</button>
+      <button type="button" class="btn btn-neutral" id="bcRescan">&#8635; Check browsers again</button>
+    </div>
+    <div id="bcResult" class="mt-3"></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var data = [], csrf = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
+  var ICON = { ready: '&#10003;', partial: '&#9888;', locked: '&#128274;', none: '&#8709;' };
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function scan() {
+    $('bcBrowsers').innerHTML = '<span class="text-muted">Looking for browsers…</span>';
+    fetch('/api/browser-cookies/scan').then(function (r) { return r.json(); }).then(function (d) {
+      data = d.browsers || [];
+      if (!data.length) { $('bcBrowsers').innerHTML = '<span class="text-muted">No supported browser found.</span>'; return; }
+      $('bcBrowsers').innerHTML = data.map(function (b) {
+        return '<div class="bc-b ' + b.state + '"><span class="bc-i">' + ICON[b.state] + '</span><div><strong>' + esc(b.label)
+          + '</strong> <span class="text-muted">· ' + b.profiles.length + ' profile' + (b.profiles.length === 1 ? '' : 's') + '</span>'
+          + '<div class="bc-note">' + esc(b.note) + '</div></div></div>';
+      }).join('');
+      var prev = $('bcBrowser').value;
+      $('bcBrowser').innerHTML = data.map(function (b) { return '<option value="' + b.key + '">' + esc(b.label) + '</option>'; }).join('');
+      var best = data.filter(function (b) { return b.key === prev; })[0] || data.filter(function (b) { return b.state === 'ready'; })[0] || data[0];
+      $('bcBrowser').value = best.key;
+      profiles();
+    }).catch(function () { $('bcBrowsers').innerHTML = '<span class="text-danger">Could not check browsers.</span>'; });
+  }
+  function profiles() {
+    var b = data.filter(function (x) { return x.key === $('bcBrowser').value; })[0];
+    $('bcProfile').innerHTML = (b ? b.profiles : []).map(function (p) {
+      return '<option value="' + esc(p.id) + '">' + esc(p.name) + (p.locked ? ' (in use)' : '') + '</option>'; }).join('');
+  }
+  $('bcBrowser').addEventListener('change', profiles);
+  $('bcRescan').addEventListener('click', scan);
+  $('bcImport').addEventListener('click', function () {
+    var slugs = Array.prototype.map.call(document.querySelectorAll('.bc-task:checked'), function (c) { return c.value; });
+    var btn = this; btn.disabled = true;
+    $('bcResult').innerHTML = '<span class="text-muted">Reading cookies…</span>';
+    fetch('/api/browser-cookies/import', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
+      body: JSON.stringify({ browser: $('bcBrowser').value, profile: $('bcProfile').value, domain: $('bcDomain').value, slugs: slugs })
+    }).then(function (r) { return r.json(); }).then(function (d) {
+      btn.disabled = false;
+      if (!d.ok) { $('bcResult').innerHTML = '<div class="alert alert-danger mb-0">' + esc(d.error || 'Import failed.') + '</div>'; scan(); return; }
+      var i = d.info, exp = i.first_expiry ? new Date(i.first_expiry * 1000).toLocaleString() : 'when the browser closes';
+      $('bcResult').innerHTML = '<div class="alert alert-success mb-0">&#10003; Imported <strong>' + i.count + '</strong> cookies for '
+        + esc($('bcDomain').value) + ' into: ' + esc(i.tasks.join(', ')) + '.<br>Cookie names: ' + esc(i.names.join(', '))
+        + '<br>First one expires: ' + esc(exp) + (i.unreadable ? '<br>&#9888; ' + i.unreadable + ' cookies could not be decrypted and were left out.' : '')
+        + '<br>The tasks now use them automatically (<code>--cookies cookies.txt</code>).</div>';
+    }).catch(function () { btn.disabled = false; $('bcResult').innerHTML = '<div class="alert alert-danger mb-0">Import failed.</div>'; });
+  });
+  scan();
+})();
+</script>

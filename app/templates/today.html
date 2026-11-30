@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Today · {{ app_name }}{% endblock %}
+{% block content %}
+<h1 class="h3 mt-3 mb-3">Today <span class="text-muted fs-6 fw-normal">{{ day }}</span></h1>
+<div class="today-tiles mb-4">
+  <div class="today-tile"><span>{{ tot.runs }}</span>runs</div>
+  <div class="today-tile ok"><span>{{ tot.done }}</span>galleries saved</div>
+  <div class="today-tile{{ ' bad' if tot.failed }}"><span>{{ tot.failed }}</span>failed</div>
+  <div class="today-tile"><span>{{ tot.files }}</span>files</div>
+  <div class="today-tile"><span data-bytes="{{ tot.bytes }}">{{ tot.bytes }}</span>downloaded</div>
+</div>
+{% if running %}
+<p class="mb-3"><strong>Running now:</strong> {% for t in running %}<a href="{{ url_for('tasks', selected=t.slug) }}">{{ t.name }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>
+{% endif %}
+{% if covers %}
+<h2 class="h6 text-muted text-uppercase mb-2">Saved today</h2>
+<div class="today-covers mb-4">
+  {% for c in covers %}
+  <a href="{{ url_for('tasks', selected=c.slug) }}" class="today-cover" title="{{ c.name }}">
+    <img src="{{ url_for('thumb_file', name=c.file) }}" alt="" loading="lazy"><span>{{ c.name }}</span></a>
+  {% endfor %}
+</div>
+{% endif %}
+<section class="card shadow-sm"><div class="card-body p-0">
+{% if runs %}
+  <div class="table-responsive"><table class="table today-table mb-0">
+    <thead><tr><th>Started</th><th>Task</th><th>Result</th><th class="text-end">Saved</th><th class="text-end">Failed</th><th class="text-end">Files</th><th class="text-end">Size</th><th class="text-end">Took</th></tr></thead>
+    <tbody>
+    {% for r in runs %}
+      <tr><td>{{ r.started }}</td><td><a href="{{ url_for('tasks', selected=r.slug) }}">{{ r.name }}</a>{% if r.retry %} <span class="text-muted small">(retry)</span>{% endif %}</td>
+        <td class="res-{{ r.result }}">{{ r.result }}</td><td class="text-end">{{ r.done }}</td>
+        <td class="text-end{{ ' text-danger' if r.failed }}">{{ r.failed }}</td><td class="text-end">{{ r.files }}</td>
+        <td class="text-end" data-bytes="{{ r.bytes }}">{{ r.bytes }}</td><td class="text-end" data-secs="{{ r.duration }}">{{ r.duration }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+{% else %}
+  <p class="text-muted p-4 mb-0">Nothing has run today yet.</p>
+{% endif %}
+</div></section>
+{% endblock %}
+{% block scripts %}
+<script>
+document.querySelectorAll('[data-bytes]').forEach(function (e) {
+  var b = +e.dataset.bytes, u = ['B', 'KB', 'MB', 'GB', 'TB'], i = 0;
+  while (b >= 1024 && i < u.length - 1) { b /= 1024; i++; }
+  e.textContent = (i ? b.toFixed(1) : b) + ' ' + u[i];
+});
+document.querySelectorAll('[data-secs]').forEach(function (e) {
+  var s = Math.round(+e.dataset.secs), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
+  e.textContent = h ? h + 'h ' + m + 'm' : m ? m + 'm ' + (s % 60) + 's' : s + 's';
+});
+</script>
+{% endblock %}

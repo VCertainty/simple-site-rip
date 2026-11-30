@@ -1,0 +1,8 @@
+{
+ "name": "Artillery",
+ "author": "ObviousViking",
+ "url": "https://github.com/ObviousViking/Artillery",
+ "license": "MIT",
+ "file": "Artillery.LICENSE.txt",
+ "summary": "the web interface for gallery-dl that Simple Site Rip started from"
+}

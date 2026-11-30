@@ -1,0 +1,128 @@
+[
+ {
+  "name": "@codemirror/autocomplete",
+  "version": "6.20.4",
+  "license": "MIT",
+  "file": "codemirror-autocomplete.LICENSE.txt",
+  "used_in": "app/static/vendor/codemirror.bundle.js"
+ },
+ {
+  "name": "@codemirror/commands",
+  "version": "6.11.2",
+  "license": "MIT",
+  "file": "codemirror-commands.LICENSE.txt",
+  "used_in": "app/static/vendor/codemirror.bundle.js"
+ },
+ {
+  "name": "@codemirror/lang-json",
+  "version": "6.0.2",
+  "license": "MIT",
+  "file": "codemirror-lang-json.LICENSE.txt",
+  "used_in": "app/static/vendor/codemirror.bundle.js"
+ },
+ {
+  "name": "@codemirror/language",
+  "version": "6.13.1",
+  "license": "MIT",
+  "file": "codemirror-language.LICENSE.txt",
+  "used_in": "app/static/vendor/codemirror.bundle.js"
+ },
+ {
+  "name": "@codemirror/lint",
+  "version": "6.9.8",
+  "license": "MIT",
+  "file": "codemirror-lint.LICENSE.txt",
+  "used_in": "app/static/vendor/codemirror.bundle.js"
+ },
+ {
+  "name": "@codemirror/search",
+  "version": "6.7.3",
+  "license": "MIT",
+  "file": "codemirror-search.LICENSE.txt",
+  "used_in": "app/static/vendor/codemirror.bundle.js"
+ },
+ {
+  "name": "@codemirror/state",
+  "version": "6.7.6",
+  "license": "MIT",
+  "file": "codemirror-state.LICENSE.txt",
+  "used_in": "app/static/vendor/codemirror.bundle.js"
+ },
+ {
+  "name": "@codemirror/streamparser",
+  "version": "6.0.0",
+  "license": "MIT",
+  "file": "codemirror-streamparser.LICENSE.txt",
+  "used_in": "app/static/vendor/codemirror.bundle.js"
+ },
+ {
+  "name": "@codemirror/view",
+  "version": "6.44.2",
+  "license": "MIT",
+  "file": "codemirror-view.LICENSE.txt",
+  "used_in": "app/static/vendor/codemirror.bundle.js"
+ },
+ {
+  "name": "@lezer/common",
+  "version": "1.5.7",
+  "license": "MIT",
+  "file": "lezer-common.LICENSE.txt",
+  "used_in": "app/static/vendor/codemirror.bundle.js"
+ },
+ {
+  "name": "@lezer/highlight",
+  "version": "1.2.5",
+  "license": "MIT",
+  "file": "lezer-highlight.LICENSE.txt",
+  "used_in": "app/static/vendor/codemirror.bundle.js"
+ },
+ {
+  "name": "@lezer/json",
+  "version": "1.0.3",
+  "license": "MIT",
+  "file": "lezer-json.LICENSE.txt",
+  "used_in": "app/static/vendor/codemirror.bundle.js"
+ },
+ {
+  "name": "@lezer/lr",
+  "version": "1.4.13",
+  "license": "MIT",
+  "file": "lezer-lr.LICENSE.txt",
+  "used_in": "app/static/vendor/codemirror.bundle.js"
+ },
+ {
+  "name": "@marijn/find-cluster-break",
+  "version": "1.0.4",
+  "license": "MIT",
+  "file": "marijn-find-cluster-break.LICENSE.txt",
+  "used_in": "app/static/vendor/codemirror.bundle.js"
+ },
+ {
+  "name": "codemirror",
+  "version": "6.0.2",
+  "license": "MIT",
+  "file": "codemirror.LICENSE.txt",
+  "used_in": "app/static/vendor/codemirror.bundle.js"
+ },
+ {
+  "name": "crelt",
+  "version": "1.0.7",
+  "license": "MIT",
+  "file": "crelt.LICENSE.txt",
+  "used_in": "app/static/vendor/codemirror.bundle.js"
+ },
+ {
+  "name": "style-mod",
+  "version": "4.1.5",
+  "license": "MIT",
+  "file": "style-mod.LICENSE.txt",
+  "used_in": "app/static/vendor/codemirror.bundle.js"
+ },
+ {
+  "name": "w3c-keyname",
+  "version": "2.2.8",
+  "license": "MIT",
+  "file": "w3c-keyname.LICENSE.txt",
+  "used_in": "app/static/vendor/codemirror.bundle.js"
+ }
+]
