@@ -59,6 +59,7 @@ log = logging.getLogger("simple-site-rip")
 
 
 def _secret_key() -> str:
+    """The key Flask signs sessions with: read from config/.secret_key, or made once and saved there."""
     path = os.path.join(CONFIG_ROOT, ".secret_key")
     try:
         key = open(path, encoding="utf-8").read().strip()
@@ -81,6 +82,7 @@ csrf = CSRFProtect(app)
 
 @app.context_processor
 def _globals():
+    """Values every page template can use: app name and version, the comics folder, and the custom-look CSS."""
     return {"app_name": APP_NAME, "app_version": APP_VERSION,
             "comics_folder": _library_settings().get("comics_folder", "") if request.endpoint == "tasks" else "",
             "ui_css": _ui_css(_ui_settings())}
@@ -93,11 +95,15 @@ _OPEN_ENDPOINTS = {"login", "static", "healthz"}
 
 
 def _password_hash() -> str:
+    """The saved password hash from config/password.txt ('' when no password is set)."""
     return read_text(PASSWORD_FILE).strip()
 
 
 @app.before_request
 def _require_password():
+    """Runs before every request: when a password is set, send signed-out visitors to the sign-in page
+    (API calls get a 401 instead). Static files, /login and /healthz stay open.
+    """
     if request.endpoint in _OPEN_ENDPOINTS or not _password_hash() or session.get("signed_in"):
         return None
     if request.path.startswith("/api/"):
@@ -107,6 +113,7 @@ def _require_password():
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
+    """Sign-in page. Only redirects to addresses inside this app, and waits a moment after a wrong password."""
     nxt = request.form.get("next") or request.args.get("next", "")
     if not nxt.startswith("/") or nxt.startswith("//"):
         nxt = url_for("tasks")
@@ -154,6 +161,7 @@ UI_WEIGHTS = {100: "Thin", 200: "Extra Light", 300: "Light", 400: "Regular", 500
 
 
 def _ui_settings() -> dict:
+    """The saved look from config/ui.json ({} when unset or unreadable)."""
     try:
         s = json.loads(read_text(UI_FILE) or "{}")
         return s if isinstance(s, dict) else {}
@@ -172,6 +180,7 @@ _UI_PICS = {"page": "ui-background", "panel": "ui-panel"}
 
 
 def _ui_picture(which: str = "page") -> str:
+    """Path of the uploaded page ('page') or panel ('panel') picture, or '' when there is none."""
     for ext in ("jpg", "png", "webp", "gif"):
         p = os.path.join(CONFIG_ROOT, f"{_UI_PICS[which]}.{ext}")
         if os.path.exists(p):
@@ -180,6 +189,7 @@ def _ui_picture(which: str = "page") -> str:
 
 
 def _ui_background_file() -> str:
+    """Path of the page background picture, or ''."""
     return _ui_picture("page")
 
 
@@ -295,6 +305,7 @@ def _ui_css(s: dict) -> str:
 @app.route("/ui/background")
 @app.route("/ui/panel")
 def ui_background():
+    """Serve the uploaded page or panel picture (the URL decides which)."""
     path = _ui_picture("panel" if request.path.endswith("/panel") else "page")
     if not path:
         return Response("", status=404)
@@ -309,12 +320,14 @@ def ui_preview():
 
 @app.route("/logout", methods=["POST"])
 def logout():
+    """Sign out and go back to the sign-in page."""
     session.clear()
     return redirect(url_for("login"))
 
 
 # ── Small file helpers ────────────────────────────────────────────────────────
 def read_text(path: str) -> str:
+    """Whole text file as a string; '' when it doesn't exist or can't be read. Bad bytes become U+FFFD."""
     try:
         with open(path, encoding="utf-8", errors="replace") as f:
             return f.read()
@@ -331,11 +344,13 @@ def write_text(path: str, content: str) -> None:
 
 
 def ensure_data_dirs(ensure_downloads: bool = False) -> None:
+    """Create the config and tasks folders (and the downloads folder when asked) if they are missing."""
     for d in (CONFIG_ROOT, TASKS_ROOT) + ((DOWNLOADS_ROOT,) if ensure_downloads else ()):
         os.makedirs(d, exist_ok=True)
 
 
 def slugify(name: str) -> str:
+    """Turn a task name into a folder name: lower case, a-z/0-9 and dashes, max 80 characters."""
     s = re.sub(r"[^a-z0-9]+", "-", (name or "").lower()).strip("-")
     return s[:80] or "task"
 
@@ -344,6 +359,7 @@ _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,99}$")
 
 
 def is_valid_slug(slug: str) -> bool:
+    """True when a name is a safe task folder name (blocks '..' and anything outside a-z0-9._-)."""
     return bool(slug) and bool(_SLUG_RE.match(slug)) and ".." not in slug
 
 
@@ -367,6 +383,7 @@ def _tail_lines(path: str, n: int) -> list:
 
 
 def _count_file_lines(path: str) -> int:
+    """Number of lines in a file, read in chunks so big URL lists are cheap. 0 when missing."""
     try:
         with open(path, "rb") as f:
             return sum(chunk.count(b"\n") for chunk in iter(lambda: f.read(1 << 16), b""))
@@ -375,6 +392,7 @@ def _count_file_lines(path: str) -> int:
 
 
 def _get_tool_version(dist: str) -> str:
+    """Installed version of a Python package such as gallery-dl or yt-dlp, or 'not installed'."""
     try:
         from importlib.metadata import version
         return version(dist.replace("-", "_") if dist == "gallery-dl" else dist)
@@ -387,6 +405,7 @@ def _get_tool_version(dist: str) -> str:
 
 
 def _archived_logs_dir(task_folder: str) -> str:
+    """Folder inside a task where older logs are kept."""
     return os.path.join(task_folder, ARCHIVED_LOGS_DIRNAME)
 
 
@@ -399,6 +418,7 @@ ROOT_TOKEN = "%APPDIR%"
 
 
 def _expand_root(value: str) -> str:
+    """Replace the %APPDIR% placeholder with the app's current folder (non-strings pass through)."""
     if not isinstance(value, str):
         return value
     return value.replace(ROOT_TOKEN, APP_ROOT)
@@ -433,10 +453,12 @@ OAUTH_STDIN_SITES = {"pixiv"}   # these ask for a code to be typed instead of a 
 
 
 def _oauth_cache_path(site: str) -> str:
+    """Where gallery-dl keeps the OAuth login for a site (shared by all tasks using it)."""
     return os.path.join(CONFIG_ROOT, "oauth_cache", f"{site}.sqlite3")
 
 
 def _cache_has_token(path: str) -> bool:
+    """True when a gallery-dl cache file holds a saved login (opened read-only)."""
     if not os.path.exists(path):
         return False
     try:
@@ -455,10 +477,14 @@ _TASKS_LOCK = threading.Lock()
 
 
 def _invalidate_task_cache() -> None:
+    """Forget the cached task list so the next load_tasks() re-reads the folders."""
     _TASKS_CACHE["at"] = 0.0
 
 
 def _task_info(slug: str) -> dict:
+    """Everything the pages show about one task, read from the small files in its folder
+    (name.txt, command.txt, cron.txt, lock/paused/error markers, ...).
+    """
     tf = os.path.join(TASKS_ROOT, slug)
     p = lambda n: os.path.join(tf, n)
     command = read_text(p("command.txt")).strip() or "gallery-dl --input-file urls.txt"
@@ -494,6 +520,9 @@ def _task_info(slug: str) -> dict:
 
 
 def load_tasks() -> list:
+    """All tasks (one dict each, see _task_info), sorted by folder name. Cached for 2 seconds
+    because the page polls often.
+    """
     with _TASKS_LOCK:
         if _TASKS_CACHE["tasks"] is not None and time.time() - _TASKS_CACHE["at"] < 2:
             return list(_TASKS_CACHE["tasks"])
@@ -516,6 +545,7 @@ except ValueError:
 
 
 def _set_task_max_concurrent(n: int) -> None:
+    """Change how many tasks may run at once (1-50), save it, and wake any waiting task."""
     global _task_max_concurrent
     with _slot_cond:
         _task_max_concurrent = max(1, min(50, int(n)))
@@ -524,6 +554,7 @@ def _set_task_max_concurrent(n: int) -> None:
 
 
 def _acquire_slot() -> None:
+    """Block until a run slot is free, then take it. Tasks over the limit wait here (shown as 'queued')."""
     global _tasks_running, _tasks_queued
     with _slot_cond:
         _tasks_queued += 1
@@ -534,6 +565,7 @@ def _acquire_slot() -> None:
 
 
 def _release_slot() -> None:
+    """Give a run slot back and let one waiting task start."""
     global _tasks_running
     with _slot_cond:
         _tasks_running = max(0, _tasks_running - 1)
@@ -545,6 +577,7 @@ _scheduler = BackgroundScheduler(daemon=True)
 
 
 def _reschedule_task(slug: str, cron: str) -> None:
+    """Add or replace a task's cron schedule in the background scheduler."""
     try:
         _scheduler.add_job(_scheduled_run, CronTrigger.from_crontab(cron), args=[slug], id=f"task:{slug}",
                            replace_existing=True, max_instances=1, coalesce=True, misfire_grace_time=300)
@@ -553,6 +586,7 @@ def _reschedule_task(slug: str, cron: str) -> None:
 
 
 def _unschedule_task(slug: str) -> None:
+    """Remove a task's schedule (no error if it had none)."""
     try:
         _scheduler.remove_job(f"task:{slug}")
     except Exception:
@@ -560,6 +594,9 @@ def _unschedule_task(slug: str) -> None:
 
 
 def _scheduled_run(slug: str) -> None:
+    """Called by the scheduler: start the task, skipping archived ones. A start that fails for another
+    reason than 'already running' is noted in the task log and the message bell.
+    """
     if os.path.exists(os.path.join(TASKS_ROOT, slug, "archived")):
         return  # archived tasks are kept but never run on their schedule
     ok, msg = _start_task(slug)
@@ -571,6 +608,7 @@ def _scheduled_run(slug: str) -> None:
 
 
 def _load_schedules() -> None:
+    """Register the schedule of every task at start-up."""
     for t in load_tasks():
         if t["schedule"] and croniter.is_valid(t["schedule"]):
             _reschedule_task(t["slug"], t["schedule"])
@@ -582,6 +620,7 @@ _ERRLINE_RE = re.compile(r"\[error\]|\[warning\]|traceback|exception|failed to d
 
 
 def _rotate_logs(task_folder: str) -> None:
+    """Before a run: move logs.txt into the task's log archive and keep only the newest few."""
     src = os.path.join(task_folder, "logs.txt")
     if not os.path.exists(src) or os.path.getsize(src) == 0:
         return
@@ -600,11 +639,13 @@ def _rotate_logs(task_folder: str) -> None:
 
 
 def _errors_from_log(path: str, keep: int = 30) -> str:
+    """The last error/warning lines of a log, used as the task's 'last error' text."""
     lines = [_ANSI_RE.sub("", l) for l in _tail_lines(path, 3000) if _ERRLINE_RE.search(l)]
     return "\n".join(lines[-keep:]) or "gallery-dl ended with an error (see the log)."
 
 
 def _record_run(task_folder: str, success: bool, duration: float, stopped: bool) -> None:
+    """Append one line (time, success, duration, stopped) to run_history.jsonl, keeping the last 200."""
     path = os.path.join(task_folder, "run_history.jsonl")
     line = json.dumps({"ts": dt.datetime.now().isoformat(timespec="seconds"), "success": success,
                        "duration": round(duration, 1), "stopped": stopped})
@@ -623,6 +664,13 @@ def _task_oauth_args(parts: list, task_folder: str) -> list:
 
 # ── Running a task ──────────────────────────────────────────────────────────────
 def run_task_background(task_folder: str, input_file: Optional[str] = None) -> None:
+    """Run one task to the end (in its own thread). Waits for a free slot, builds the gallery-dl
+    command from command.txt, streams its output into logs.txt, then records the result: error file,
+    run report, notifications, ComicInfo, moving finished items, a Kavita rescan and auto-retry.
+
+    input_file replaces the URL list (used by 'Retry failed' and auto-retry).
+    The lock file was created by _start_task; it is always removed here at the end.
+    """
     p = lambda n: os.path.join(task_folder, n)
     lock_path, pid_path, stopped_path, logs_path = p("lock"), p("pid"), p("stopped"), p("logs.txt")
     _acquire_slot()
@@ -773,6 +821,7 @@ _AUTO_RETRY_DEFAULTS = {"tries": 2, "wait_min": 10}
 
 
 def _auto_retry_settings() -> dict:
+    """Auto-retry settings from config/auto_retry.json merged over the defaults (tries, wait_min)."""
     s = dict(_AUTO_RETRY_DEFAULTS)
     try:
         s.update(json.loads(read_text(AUTO_RETRY_FILE) or "{}"))
@@ -808,6 +857,7 @@ def _maybe_auto_retry(task_folder: str, input_file: Optional[str], was_stopped: 
 
 
 def _auto_retry_run(slug: str) -> None:
+    """Scheduled by _maybe_auto_retry: run the task again with only its failed URLs."""
     tf = os.path.join(TASKS_ROOT, slug)
     if not os.path.isdir(tf) or os.path.exists(os.path.join(tf, "archived")):
         return
@@ -822,6 +872,7 @@ _WATCHDOG_DEFAULTS = {"stall_min": 15, "stall_restarts": 2, "resume": True}
 
 
 def _watchdog_settings() -> dict:
+    """Stall/resume settings from config/watchdog.json merged over the defaults."""
     s = dict(_WATCHDOG_DEFAULTS)
     try:
         s.update(json.loads(read_text(WATCHDOG_FILE) or "{}"))
@@ -865,6 +916,7 @@ def _stall_guard() -> None:
 
 
 def _resume_interrupted(slugs: list) -> None:
+    """At start-up: restart the tasks that were running when the app was closed."""
     started = [s for s in slugs if _start_task(s)[0]]
     if started:
         _add_message("info", f"Resumed {len(started)} interrupted task(s)",
@@ -913,6 +965,9 @@ _LANG_CODES = {"english": "en", "japanese": "ja", "chinese": "zh", "korean": "ko
 
 
 def _library_settings() -> dict:
+    """Reading-library settings from config/library.json merged over the defaults
+    (ComicInfo on/off, Kavita address and key, comics folder, organise options).
+    """
     s = dict(_LIBRARY_DEFAULTS)
     try:
         s.update(json.loads(read_text(LIBRARY_FILE) or "{}"))
@@ -922,6 +977,7 @@ def _library_settings() -> dict:
 
 
 def _as_list(v) -> list:
+    """Always a list of strings: None/'' -> [], a single value -> [value], a list -> its items."""
     if not v:
         return []
     return [str(x) for x in v] if isinstance(v, (list, tuple)) else [str(v)]
@@ -965,6 +1021,7 @@ _IMG_EXT = (".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif")
 
 
 def _thumb_key(archive_name: str) -> str:
+    """File name (without extension) of the saved cover for an archive: a short hash of its name."""
     return hashlib.sha1(os.path.basename(archive_name).encode("utf-8")).hexdigest()[:20]
 
 
@@ -1171,6 +1228,7 @@ def _organise_source(url: str) -> str:
 
 
 def _comicinfo_from_fields(info: dict) -> str:
+    """Write ComicInfo.xml from a dict of field -> text (empty fields are left out)."""
     from xml.sax.saxutils import escape
     body = "".join(f"  <{k}>{escape(v)}</{k}>\n" for k, v in info.items() if v)
     return ('<?xml version="1.0" encoding="utf-8"?>\n<ComicInfo xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" '
@@ -1178,12 +1236,14 @@ def _comicinfo_from_fields(info: dict) -> str:
 
 
 def _artist_folder(info: dict) -> str:
+    """Sub-folder name for a file in Organise & tag: its first writer (or group), made safe for Windows."""
     name = (info.get("Writer") or info.get("Teams") or "").split(",")[0].strip() or "_No artist"
     name = _BAD_NAME_CHARS.sub("_", name).strip(" .") or "_No artist"
     return name[:80]
 
 
 def _organise_settings() -> dict:
+    """Whether Organise & tag runs by itself, and whether it sorts files into artist folders."""
     s = _library_settings()
     return {"auto": s.get("organise_auto", True), "by_artist": s.get("organise_by_artist", True)}
 
@@ -1304,17 +1364,20 @@ def _organise_library(full: bool = False, reason: str = "") -> None:
 
 
 def _organise_auto_quick() -> None:
+    """Every 10 minutes: tag and sort new loose files in the comics folder (if auto is on)."""
     if _organise_settings()["auto"]:
         _organise_library(full=False, reason="new files")
 
 
 def _organise_auto_full() -> None:
+    """Sundays 4 am: check every file in the comics folder (if auto is on)."""
     if _organise_settings()["auto"]:
         _organise_library(full=True, reason="weekly check")
 
 
 @app.route("/api/library/organise/status")
 def api_organise_status():
+    """Progress of the current or last Organise & tag run (polled by the Library tab)."""
     return jsonify(dict(_ORG_JOB))
 
 
@@ -1329,12 +1392,14 @@ _KAVITA_JOB = {"running": False, "step": "", "error": "", "done": False}
 
 
 def _port_free(port: int) -> bool:
+    """True when nothing is listening on this port on 127.0.0.1."""
     with socket.socket() as s:
         s.settimeout(0.5)
         return s.connect_ex(("127.0.0.1", port)) != 0
 
 
 def _kavita_port() -> int:
+    """The port Kavita uses, from its settings files (5000 when not set yet)."""
     for name in ("appsettings.json", "appsettings-init.json"):   # appsettings.json only exists after the first start
         text = read_text(os.path.join(KAVITA_DIR, "Kavita", "config", name)).lstrip("\ufeff")
         try:
@@ -1347,6 +1412,7 @@ def _kavita_port() -> int:
 
 
 def _port_pid(port: int) -> str:
+    """Process ID listening on a port, from netstat ('' when none). Windows only."""
     out = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True, creationflags=0x08000000).stdout
     for line in out.splitlines():
         parts = line.split()
@@ -1366,10 +1432,12 @@ def _pid_is_our_kavita(pid: str) -> bool:
 
 
 def _kavita_running() -> bool:
+    """True when Kavita is installed here and something answers on its port."""
     return os.path.exists(KAVITA_EXE) and not _port_free(_kavita_port())
 
 
 def _kavita_state() -> dict:
+    """Kavita status for the Library tab: installed, version, port, address, running, install progress."""
     installed = os.path.exists(KAVITA_EXE)
     port = _kavita_port() if installed else 0
     return {"installed": installed, "version": read_text(os.path.join(KAVITA_DIR, "version.txt")).strip(),
@@ -1378,6 +1446,9 @@ def _kavita_state() -> dict:
 
 
 def _kavita_start() -> bool:
+    """Start this folder's Kavita (detached, no window) and wait up to 90 s for it to answer.
+    Raises RuntimeError when another program already uses the port.
+    """
     if not os.path.exists(KAVITA_EXE):
         return False
     if _kavita_running():
@@ -1405,6 +1476,9 @@ def _kavita_stop() -> None:
 
 
 def _kavita_api(path: str, body=None, token: str = "", method: str = "POST") -> dict:
+    """Call Kavita's web API on this PC and return the JSON answer ({} when empty).
+    Raises RuntimeError with Kavita's message on an HTTP error.
+    """
     url = f"http://127.0.0.1:{_kavita_port()}{path}"
     data = json.dumps(body).encode() if body is not None else (b"" if method == "POST" else None)
     headers = {"Content-Type": "application/json", "User-Agent": APP_NAME}
@@ -1440,6 +1514,10 @@ def _ensure_comics_link(comics: str) -> str:
 
 
 def _kavita_install(username: str, password: str, comics: str) -> None:
+    """Background job for 'Install Kavita': download the official Windows release, check its checksum,
+    unpack it (an update keeps the existing config), set it to this PC only on a free port, start it,
+    and on the first install create the account and the 'Comics' library. Progress is in _KAVITA_JOB.
+    """
     job = _KAVITA_JOB
     job.update(running=True, step="Finding the latest Kavita release…", error="", done=False)
     try:
@@ -1526,6 +1604,7 @@ def _kavita_install(username: str, password: str, comics: str) -> None:
 
 
 def _kavita_on_startup() -> None:
+    """At start-up: re-link the comics folder into Kavita's library and start Kavita if autostart is on."""
     s = _library_settings()
     if os.path.exists(KAVITA_EXE):
         if s.get("comics_folder"):
@@ -1535,6 +1614,7 @@ def _kavita_on_startup() -> None:
                 pass
         if s.get("kavita_autostart"):
             def _auto():
+                """Start Kavita in the background; a port clash becomes a message in the bell."""
                 try:
                     _kavita_start()
                 except RuntimeError as exc:
@@ -1544,6 +1624,7 @@ def _kavita_on_startup() -> None:
 
 @app.route("/api/kavita/status")
 def api_kavita_status():
+    """Kavita status as JSON (see _kavita_state)."""
     return jsonify(_kavita_state())
 
 
@@ -1556,6 +1637,7 @@ def _startup_file() -> str:
 
 
 def _set_autostart(on: bool) -> None:
+    """Turn 'Start with Windows' on (write a small .cmd into the Startup folder) or off (delete it)."""
     path = _startup_file()
     if on:
         bat = os.path.join(APP_ROOT, f"Start {APP_NAME}.bat").replace("/", "\\")
@@ -1593,6 +1675,7 @@ def _trash_task(slug: str) -> None:
 
 
 def _trash_list() -> list:
+    """Deleted tasks waiting in the recycle bin, newest first, with days left before they are purged."""
     out = []
     for d in sorted(os.listdir(TRASH_ROOT), reverse=True) if os.path.isdir(TRASH_ROOT) else []:
         slug, _, stamp = d.rpartition("__")
@@ -1607,6 +1690,7 @@ def _trash_list() -> list:
 
 
 def _purge_thumbs() -> None:
+    """Delete saved cover pictures older than THUMBS_KEEP_DAYS."""
     cutoff = time.time() - THUMBS_KEEP_DAYS * 86400
     for n in os.listdir(THUMBS_DIR) if os.path.isdir(THUMBS_DIR) else []:
         try:
@@ -1617,6 +1701,7 @@ def _purge_thumbs() -> None:
 
 
 def _purge_trash() -> None:
+    """Every 6 hours: delete old covers and recycle-bin tasks past their 30 days."""
     _purge_thumbs()
     for t in _trash_list():
         if t["days_left"] <= 0:
@@ -1625,7 +1710,7 @@ def _purge_trash() -> None:
 
 # ── Duplicate URLs across tasks ──────────────────────────────────────────────
 def _duplicate_note(urls, exclude) -> str:
-    """'3 of these URLs are already in: nhf-01 (2), nhf-02 (1)' - or '' when none are."""
+    """'3 of these URLs are already in: my-task (2), other-task (1)' - or '' when none are."""
     want = {u.strip().rstrip("/") for u in urls if u.strip() and not u.strip().startswith("#")}
     if not want or not os.path.isdir(TASKS_ROOT):
         return ""
@@ -1655,6 +1740,7 @@ NOTIFY_FILE = os.path.join(CONFIG_ROOT, "notify.json")
 
 
 def _split_cmd(command: str) -> list:
+    """Split a command line like a shell would; falls back to plain spaces when the quotes don't match."""
     try:
         return shlex.split(command or "")
     except ValueError:
@@ -1689,6 +1775,7 @@ def _strip_flag(parts: list, names: tuple) -> list:
 
 
 def _task_destination(command: str) -> str:
+    """Download folder a task's command writes to (its -d/--destination, else the default folder)."""
     return _expand_root(_flag_value(_split_cmd(command), ("-d", "--destination")) or DOWNLOADS_ROOT)
 
 
@@ -1701,6 +1788,7 @@ def _long_path(p: str) -> str:
 
 
 def _fmt_duration(seconds: float) -> str:
+    """Short human duration: '45s', '12m' or '2h 5m'."""
     seconds = int(seconds or 0)
     if seconds < 60:
         return f"{seconds}s"
@@ -1725,6 +1813,7 @@ def _read_last_run(task_folder: str, tail_bytes: Optional[int] = None) -> str:
 
 
 def _log_key(task_folder: str):
+    """(modified time, size) of a task's logs.txt, used to tell when cached log parsing is stale."""
     try:
         st = os.stat(os.path.join(task_folder, "logs.txt"))
         return (st.st_mtime_ns, st.st_size)
@@ -1769,6 +1858,7 @@ def _failed_urls(task_folder: str) -> list:
 
 
 def _archive_path(task_folder: str, parts: list) -> Optional[str]:
+    """Full path of the --download-archive database in a command, or None when it has none."""
     a = _flag_value(parts, ("--download-archive",))
     if not a:
         return None
@@ -1834,6 +1924,7 @@ def _cleanup_partial(task_folder: str, parts: list) -> Optional[str]:
 
 # ── Low-disk guard ──────────────────────────────────────────────────────────
 def _low_disk_gb() -> float:
+    """The free-space limit in GB below which tasks stop (default 5; 0 turns the guard off)."""
     try:
         return max(0.0, float(read_text(LOW_DISK_FILE) or 5))
     except ValueError:
@@ -1841,6 +1932,7 @@ def _low_disk_gb() -> float:
 
 
 def _free_gb(path: str) -> Optional[float]:
+    """Free space in GB on the drive holding a path (walks up to the nearest folder that exists)."""
     p = os.path.abspath(path)
     while not os.path.exists(p):
         parent = os.path.dirname(p)
@@ -1854,6 +1946,7 @@ def _free_gb(path: str) -> Optional[float]:
 
 
 def _disk_too_low(task_folder: str) -> Optional[str]:
+    """A short reason like 'only 3.2 GB free on E:' when a task's drive is under the limit, else None."""
     limit = _low_disk_gb()
     if limit <= 0:
         return None
@@ -1866,6 +1959,7 @@ def _disk_too_low(task_folder: str) -> Optional[str]:
 
 
 def _any_task_running() -> bool:
+    """True when any task has a lock file (running or queued)."""
     try:
         return any(os.path.exists(os.path.join(TASKS_ROOT, d, "lock")) for d in os.listdir(TASKS_ROOT))
     except OSError:
@@ -1901,6 +1995,7 @@ _NOTIFY_DEFAULTS = {"ntfy": "", "discord": "", "on_finish": True, "on_fail": Tru
 
 
 def _notify_settings() -> dict:
+    """Phone notification settings (ntfy / Discord addresses and which events) merged over the defaults."""
     s = dict(_NOTIFY_DEFAULTS)
     try:
         s.update(json.loads(read_text(NOTIFY_FILE) or "{}"))
@@ -1911,6 +2006,7 @@ def _notify_settings() -> dict:
 
 def _send_notification(title: str, message: str, tag: str = "information_source",
                        settings: Optional[dict] = None) -> list:
+    """Send one notification to ntfy and/or Discord. Returns a list of error texts (empty = sent)."""
     s = settings or _notify_settings()
     errors = []
     if s.get("ntfy"):
@@ -1933,6 +2029,9 @@ def _send_notification(title: str, message: str, tag: str = "information_source"
 
 
 def _notify(event: str, title: str, message: str, slug: str = "") -> None:
+    """Record an event in the message bell and, if switched on for it, send a phone notification
+    in the background. event: finish | fail | lowdisk | all_done.
+    """
     level = {"finish": "ok", "fail": "error", "lowdisk": "warn", "all_done": "ok"}.get(event, "info")
     _add_message(level, title, message, slug)
     s = _notify_settings()
@@ -1949,10 +2048,12 @@ _MESSAGES_KEEP_ARCHIVED_DAYS = 30
 
 
 def _messages_path() -> str:
+    """Where the message bell's items are stored."""
     return os.path.join(CONFIG_ROOT, "messages.json")
 
 
 def _load_messages() -> list:
+    """All bell messages, oldest first ([] when the file is missing or damaged)."""
     try:
         return json.loads(read_text(_messages_path()) or "[]")
     except ValueError:
@@ -1972,6 +2073,7 @@ def _add_message(level: str, title: str, text: str, slug: str = "") -> None:
 
 @app.route("/api/messages")
 def api_messages():
+    """Bell messages, newest first, plus the unread count."""
     items = _load_messages()
     return jsonify({"items": items[::-1], "unread": sum(1 for m in items if not m.get("archived"))})
 
@@ -1992,6 +2094,10 @@ def api_messages_archive():
 
 # ── Start / stop (shared by single, bulk, retry and the low-disk guard) ─────
 def _start_task(slug: str, input_file: Optional[str] = None) -> tuple:
+    """Start a task in the background. Returns (ok, message).
+    Refuses when the task is paused, its drive is nearly full, or it is already running. The lock file is
+    created atomically here, so two clicks can never start the same task twice.
+    """
     task_folder = os.path.join(TASKS_ROOT, slug)
     if not os.path.isdir(task_folder):
         return False, "Task not found."
@@ -2018,6 +2124,9 @@ def _start_task(slug: str, input_file: Optional[str] = None) -> tuple:
 
 
 def _stop_task(slug: str, reason: Optional[str] = None) -> tuple:
+    """Stop a running task (kills gallery-dl and its child processes) or take a queued one out of the queue.
+    reason is shown in the log instead of 'stopped by you'. Returns (ok, message).
+    """
     task_folder = os.path.join(TASKS_ROOT, slug)
     pid_text = (read_text(os.path.join(task_folder, "pid")) or "").strip()
     if reason:
@@ -2067,6 +2176,7 @@ def _pump_output(stream, logf, events_path: str) -> None:
 
 
 def _item_name(d: str) -> str:
+    """Display name of a gallery folder. Short chapter folders like 'c001' get their series name added."""
     base = os.path.basename(d.rstrip("\\/"))
     if len(base) <= 8:   # chapter folders like "c001": chapter first, then the series
         return base + " · " + os.path.basename(os.path.dirname(d.rstrip("\\/")))
@@ -2074,6 +2184,7 @@ def _item_name(d: str) -> str:
 
 
 def _fsize(p: str) -> int:
+    """File size in bytes, or -1 when it can't be read."""
     try:
         return os.path.getsize(_long_path(p))
     except OSError:
@@ -2128,6 +2239,7 @@ def _parse_run(task_folder: str) -> Optional[dict]:
     items, cur, total, run_errors = [], None, 0, []
 
     def new_item(n, url, t):
+        """Start a new gallery entry in the timeline being built."""
         it = {"n": n, "url": url, "t0": t, "tl": t, "dirs": [], "files": [], "skipped": 0,
               "errors": [], "waits": 0}
         items.append(it)
@@ -2246,6 +2358,7 @@ def _parse_run(task_folder: str) -> Optional[dict]:
 
 
 def _log_key_of(path: str):
+    """(modified time, size) of any file, or None; a cheap 'has it changed?' key."""
     try:
         st = os.stat(path)
         return (st.st_mtime_ns, st.st_size)
@@ -2254,6 +2367,7 @@ def _log_key_of(path: str):
 
 
 def _compact_run(run: Optional[dict]) -> Optional[dict]:
+    """Copy of a parsed run without the internal '_' fields, ready to save or send as JSON."""
     if not run:
         return None
     out = dict(run)
@@ -2300,6 +2414,7 @@ def _debug_overlay(task_folder: str) -> str:
 
 
 def _rotate_debug_log(task_folder: str) -> None:
+    """Before a run: move the task's debug.log into its log archive and keep only the newest few."""
     src = os.path.join(task_folder, "debug.log")
     if not os.path.exists(src):
         return
@@ -2354,6 +2469,9 @@ def _cookie_summary(path: str) -> str:
 
 
 def _troubleshooting_report(slug: str, task_folder: str) -> str:
+    """Plain-text report for the troubleshooting bundle: versions, the task's settings, disk space,
+    archive size, cookie status and recent errors. Logins and cookies are never included.
+    """
     import platform
     import sys as _sys
     t = next((x for x in load_tasks() if x["slug"] == slug), {})
@@ -2452,10 +2570,12 @@ def _troubleshooting_report(slug: str, task_folder: str) -> str:
 
 
 def _troubleshooting_zip(slug: str) -> io.BytesIO:
+    """Build the troubleshooting .zip for a task in memory: the report plus current and archived logs."""
     tf = os.path.join(TASKS_ROOT, slug)
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         def add(src, arc):
+            """Add a file to the zip if it exists (unreadable files are skipped)."""
             if os.path.isfile(src):
                 try:
                     z.write(src, arc)
@@ -2559,12 +2679,16 @@ def _real_user_dirs() -> dict:
 
 
 def _expand_real(path: str) -> str:
+    """Replace %APPDATA% / %LOCALAPPDATA% with the user's real folders (see _real_user_dirs)."""
     for k, v in _real_user_dirs().items():
         path = path.replace(f"%{k}%", v)
     return path
 
 
 def _browser_profiles(kind: str, root: str) -> list:
+    """Profiles of one browser that have a cookie file: Firefox profile folders, or Chromium's
+    'Default' and 'Profile N'.
+    """
     out = []
     if kind == "firefox":
         for d in sorted(os.listdir(root)) if os.path.isdir(root) else []:
@@ -2580,6 +2704,7 @@ def _browser_profiles(kind: str, root: str) -> list:
 
 
 def _file_locked(path: str) -> bool:
+    """True when Windows won't let us read the file (usually: the browser is open and holds it)."""
     try:
         with open(path, "rb") as f:
             f.read(1)
@@ -2592,6 +2717,9 @@ def _file_locked(path: str) -> bool:
 
 @app.route("/api/browser-cookies/scan")
 def api_browser_cookies_scan():
+    """Find the installed browsers and their profiles for 'Import cookies from your browser',
+    including whether each can be read right now.
+    """
     res = []
     for key, label, root, kind in _BROWSERS:
         root = _expand_real(root)
@@ -2624,6 +2752,7 @@ def api_browser_cookies_scan():
 
 @app.route("/api/browser-cookies/import", methods=["POST"])
 def api_browser_cookies_import():
+    """Import one site's cookies from a browser profile into cookies.txt of the chosen tasks."""
     d = request.get_json(silent=True) or {}
     key = d.get("browser", "")
     entry = next((b for b in _BROWSERS if b[0] == key), None)
@@ -2802,6 +2931,7 @@ def task_runs(slug):
 
 @app.route("/thumbs/<name>")
 def thumb_file(name):
+    """Serve a saved cover picture (only names in the expected hash format)."""
     if not re.fullmatch(r"[0-9a-f]{20}\.(jpg|jpeg|png|webp|gif|avif)", name):
         return Response("", status=404)
     return send_from_directory(THUMBS_DIR, name, max_age=86400)
@@ -2843,6 +2973,7 @@ def today():
 
 @app.route("/tasks/<slug>/runs/<rid>")
 def task_run_report(slug, rid):
+    """One saved run report (Stats tab) as JSON."""
     if not is_valid_slug(slug) or not re.fullmatch(r"[0-9T.]+", rid):
         return jsonify({"error": "Invalid"}), 400
     p = os.path.join(TASKS_ROOT, slug, "runs", f"run-{rid}.json")
@@ -2856,6 +2987,9 @@ def task_run_report(slug, rid):
 
 # ── Recent downloads (thumbnails) ───────────────────────────────────────────────
 def _recent_files(log_path: str, root: str, limit: int = RECENT_ITEMS) -> list:
+    """The newest downloaded pictures/videos named in a log, limited to files inside root
+    (for the Recent tab). Each item has its path relative to root.
+    """
     root_n = os.path.normcase(os.path.abspath(root))
     seen, out = set(), []
     for line in reversed(_tail_lines(log_path, 600)):
@@ -2879,16 +3013,19 @@ def _recent_files(log_path: str, root: str, limit: int = RECENT_ITEMS) -> list:
 # ── Pages ───────────────────────────────────────────────────────────────────────
 @app.route("/")
 def home():
+    """The start page is the task list."""
     return redirect(url_for("tasks"))
 
 
 @app.route("/healthz")
 def healthz():
+    """Small 'is it running?' answer for scripts and launchers (no password needed)."""
     return jsonify({"ok": True, "app": APP_NAME, "version": APP_VERSION})
 
 
 @app.route("/tasks", methods=["GET", "POST"])
 def tasks():
+    """Task list page (GET); creating or saving a task (POST, see _save_task_form)."""
     ensure_data_dirs()
     if request.method == "POST":
         return _save_task_form()
@@ -3044,6 +3181,9 @@ def _save_task_form():
 
 @app.route("/tasks/<slug>/action", methods=["POST"])
 def task_action(slug):
+    """Buttons on a task: run, stop, retry_failed, pause, duplicate, delete (to the recycle bin),
+    add_urls and clear_logs. Shows the result as a flash message.
+    """
     tf = os.path.join(TASKS_ROOT, slug)
     if not is_valid_slug(slug) or not os.path.isdir(tf):
         flash("Task not found.", "error")
@@ -3134,6 +3274,7 @@ def task_action(slug):
 # ── Task APIs ───────────────────────────────────────────────────────────────────
 @app.route("/api/tasks")
 def api_tasks():
+    """All tasks as JSON for the live task list, with progress and failed-URL counts."""
     out = []
     for t in load_tasks():
         tf = os.path.join(TASKS_ROOT, t["slug"])
@@ -3175,11 +3316,13 @@ def api_task_archive(slug):
 
 @app.route("/api/queue")
 def api_queue():
+    """How many tasks are running and queued, and the limit."""
     return jsonify({"running": _tasks_running, "queued": _tasks_queued, "max_concurrent": _task_max_concurrent})
 
 
 @app.route("/api/disk")
 def api_disk():
+    """Total, used and free bytes of the downloads drive."""
     try:
         u = shutil.disk_usage(DOWNLOADS_ROOT if os.path.exists(DOWNLOADS_ROOT) else _BASE)
         return jsonify({"total": u.total, "used": u.used, "free": u.free})
@@ -3188,12 +3331,14 @@ def api_disk():
 
 
 def _task_dir_or_404(slug):
+    """Folder of a task, or None when the name is invalid or the task doesn't exist."""
     tf = os.path.join(TASKS_ROOT, slug)
     return tf if is_valid_slug(slug) and os.path.isdir(tf) else None
 
 
 @app.route("/tasks/<slug>/logs")
 def task_logs(slug):
+    """A task's log as JSON (whole file, or the last ?tail= lines)."""
     tf = _task_dir_or_404(slug)
     if not tf:
         return jsonify({"error": "Task not found"}), 404
@@ -3205,12 +3350,16 @@ def task_logs(slug):
 
 @app.route("/tasks/<slug>/logs/stream")
 def task_logs_stream(slug):
+    """Live log for the Logs tab (Server-Sent Events): the last lines first, then each new chunk
+    as gallery-dl writes it.
+    """
     tf = _task_dir_or_404(slug)
     if not tf:
         return Response("", status=404)
     path = os.path.join(tf, "logs.txt")
 
     def events():
+        """Yield the log's new text about once a second; start over when the log is rotated or cleared."""
         pos = -1
         while True:
             try:
@@ -3237,6 +3386,7 @@ def task_logs_stream(slug):
 
 @app.route("/tasks/<slug>/logs/download")
 def download_task_logs(slug):
+    """Download the plain log (?plain=1) or the full troubleshooting .zip."""
     tf = _task_dir_or_404(slug)
     if not tf:
         return jsonify({"error": "Task not found"}), 404
@@ -3252,6 +3402,7 @@ def download_task_logs(slug):
 
 @app.route("/tasks/<slug>/logs/archived")
 def task_logs_archived(slug):
+    """List a task's archived logs (name, time, size), newest first."""
     tf = _task_dir_or_404(slug)
     if not tf:
         return jsonify({"error": "Task not found"}), 404
@@ -3266,6 +3417,7 @@ def task_logs_archived(slug):
 
 @app.route("/tasks/<slug>/logs/archived/<name>")
 def task_log_archived_file(slug, name):
+    """Download one archived log (only names in the archive's own format)."""
     tf = _task_dir_or_404(slug)
     if not tf or not _ARCHIVED_LOG_RE.match(name):
         return "Not found", 404
@@ -3274,6 +3426,7 @@ def task_log_archived_file(slug, name):
 
 @app.route("/tasks/<slug>/urls")
 def task_urls(slug):
+    """A task's URL list as JSON."""
     tf = _task_dir_or_404(slug)
     if not tf:
         return jsonify({"error": "Task not found"}), 404
@@ -3282,6 +3435,7 @@ def task_urls(slug):
 
 @app.route("/tasks/<slug>/history")
 def task_history(slug):
+    """The task's last 50 runs from run_history.jsonl, newest first."""
     tf = _task_dir_or_404(slug)
     if not tf:
         return jsonify({"error": "Task not found"}), 404
@@ -3296,6 +3450,7 @@ def task_history(slug):
 
 @app.route("/tasks/<slug>/recent")
 def task_recent(slug):
+    """The newest pictures/videos this task downloaded (Recent tab)."""
     tf = _task_dir_or_404(slug)
     if not tf:
         return jsonify({"error": "Task not found"}), 404
@@ -3313,11 +3468,13 @@ _quick = {"proc": None}
 
 
 def _quick_running() -> bool:
+    """True while a Quick Download is still running."""
     return _quick["proc"] is not None and _quick["proc"].poll() is None
 
 
 @app.route("/quick", methods=["GET", "POST"])
 def quick_download():
+    """Quick Download page: start gallery-dl for one URL without making a task (POST), or show the page."""
     if request.method == "POST":
         url = request.form.get("url", "").strip()
         if not re.match(r"^https?://", url):
@@ -3343,16 +3500,19 @@ def quick_download():
 
 @app.route("/one-time")
 def one_time_redirect():
+    """Old address of the Quick Download page."""
     return redirect(url_for("quick_download"))
 
 
 @app.route("/quick/log")
 def quick_log():
+    """The Quick Download log (last lines) and whether it is still running."""
     return jsonify({"content": "\n".join(_tail_lines(QUICK_LOG, LOG_TAIL_LINES)), "running": _quick_running()})
 
 
 @app.route("/quick/log/download")
 def quick_log_download():
+    """Download the whole Quick Download log."""
     if not os.path.exists(QUICK_LOG):
         return "No log yet", 404
     return send_file(QUICK_LOG, as_attachment=True, download_name="quick-download-log.txt")
@@ -3360,6 +3520,7 @@ def quick_log_download():
 
 @app.route("/quick/clear", methods=["POST"])
 def quick_clear():
+    """Empty the Quick Download log."""
     write_text(QUICK_LOG, "")
     flash("Log cleared.", "success")
     return redirect(url_for("quick_download"))
@@ -3367,6 +3528,7 @@ def quick_clear():
 
 @app.route("/quick/stop", methods=["POST"])
 def quick_stop():
+    """Stop the running Quick Download."""
     if _quick_running():
         if os.name == "nt":
             subprocess.run(["taskkill", "/PID", str(_quick["proc"].pid), "/T", "/F"], capture_output=True, creationflags=CREATE_NO_WINDOW)
@@ -3378,6 +3540,7 @@ def quick_stop():
 
 @app.route("/quick/recent")
 def quick_recent():
+    """The newest pictures/videos from Quick Download."""
     items = _recent_files(QUICK_LOG, DOWNLOADS_ROOT)
     for it in items:
         it["url"] = url_for("media_file", subpath=it["rel"])
@@ -3386,12 +3549,17 @@ def quick_recent():
 
 @app.route("/media/<path:subpath>")
 def media_file(subpath):
+    """Serve a downloaded file from the default downloads folder (for Quick Download previews)."""
     return send_from_directory(DOWNLOADS_ROOT, subpath)
 
 
 # ── Config page ─────────────────────────────────────────────────────────────────
 @app.route("/config", methods=["GET", "POST"])
 def config_page():
+    """The Config page (GET) and every form on it (POST, chosen by the 'action' field):
+    gallery-dl config save/reset, task settings, Kavita install/start/stop, library and Organise & tag,
+    UI look, password, recycle bin and notifications. Each action redirects back to its tab.
+    """
     ensure_data_dirs()
     text = read_text(CONFIG_FILE)
     err_line = err_col = None
@@ -3607,6 +3775,9 @@ def config_page():
 
 # About tab: credit for the project this app is based on (data in tools/vendor-licenses/origin.json) and licence texts
 def _origin_credit() -> dict:
+    """Credit details of the project this app is based on, from tools/vendor-licenses/origin.json
+    ({} when the file is missing or incomplete). Shown on the About tab.
+    """
     try:
         o = json.loads(read_text(os.path.join(APP_ROOT, "tools", "vendor-licenses", "origin.json")) or "{}")
         return o if o.get("name") and o.get("url", "").startswith("https://") else {}
@@ -3631,16 +3802,19 @@ def about_licence(name):
 
 # Tool updates (gallery-dl / yt-dlp from PyPI)
 def _pypi_latest(pkg: str) -> str:
+    """Latest version of a package on PyPI (needs internet; raises on failure)."""
     with urllib.request.urlopen(f"https://pypi.org/pypi/{pkg}/json", timeout=15) as r:
         return json.load(r)["info"]["version"]
 
 
 def _vtuple(v: str):
+    """Version text -> tuple of numbers for comparing ('1.32.21' -> (1, 32, 21))."""
     return tuple(int(x) for x in re.findall(r"\d+", v)[:4])
 
 
 @app.route("/api/tools/check-update")
 def api_tools_check_update():
+    """Compare installed gallery-dl / yt-dlp with PyPI and list running tasks (which would block updating)."""
     out = []
     for pkg in ("gallery-dl", "yt-dlp"):
         cur = _get_tool_version(pkg)
@@ -3655,6 +3829,7 @@ def api_tools_check_update():
 
 @app.route("/api/tools/update", methods=["POST"])
 def api_tools_update():
+    """Update gallery-dl or yt-dlp with pip inside the app's own Python."""
     pkg = (request.get_json(silent=True) or {}).get("package", "")
     if pkg not in ("gallery-dl", "yt-dlp"):
         return jsonify({"error": "Unknown package"}), 400
@@ -3667,10 +3842,12 @@ def api_tools_update():
 
 # Config updates: new options in gallery-dl's example config for sites you already configured
 def _pairs(text: str):
+    """Parse JSON keeping key order and comments-as-keys: every object becomes a list of (key, value)."""
     return json.loads(text, object_pairs_hook=lambda kv: kv)
 
 
 def _dump_pairs(obj, indent=0) -> str:
+    """Write a _pairs() structure back as indented JSON (the reverse of _pairs)."""
     pad, inner = " " * indent, " " * (indent + 4)
     if isinstance(obj, list) and (not obj or (isinstance(obj[0], tuple) and len(obj[0]) == 2 and isinstance(obj[0][0], str))):
         if not obj:
@@ -3683,10 +3860,14 @@ def _dump_pairs(obj, indent=0) -> str:
 
 
 def _is_obj(v):
+    """True when a _pairs() value is a JSON object (a list of (key, value) tuples)."""
     return isinstance(v, list) and (not v or (isinstance(v[0], tuple) and len(v[0]) == 2))
 
 
 def _missing_options():
+    """Options in gallery-dl's example config that are missing for sites already in your config.
+    Returns (your config as pairs, {site: [(key, value), ...]}).
+    """
     with urllib.request.urlopen(DEFAULT_CONFIG_URL, timeout=15) as r:
         example = _pairs(r.read().decode("utf-8"))
     mine = _pairs(read_text(CONFIG_FILE) or "{}")
@@ -3704,6 +3885,7 @@ def _missing_options():
 
 @app.route("/api/config/check-update")
 def api_config_check_update():
+    """Report which configured sites have new options in gallery-dl's example config."""
     try:
         _, missing = _missing_options()
     except Exception as exc:
@@ -3713,6 +3895,7 @@ def api_config_check_update():
 
 @app.route("/api/config/apply-update", methods=["POST"])
 def api_config_apply_update():
+    """Add those new options to gallery-dl.conf (a dated backup is made first)."""
     try:
         mine, missing = _missing_options()
     except Exception as exc:
@@ -3735,6 +3918,7 @@ def api_config_apply_update():
 # Backup & restore of tasks + config
 @app.route("/config/backup", methods=["POST"])
 def config_backup():
+    """Download a .zip of the chosen tasks (without lock/pid files) and optionally gallery-dl.conf."""
     slugs = [s for s in request.form.getlist("slugs") if _task_dir_or_404(s)]
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
@@ -3754,6 +3938,7 @@ def config_backup():
 
 @app.route("/config/restore", methods=["POST"])
 def config_restore():
+    """Restore tasks and/or the config from a backup .zip made by config_backup."""
     f = request.files.get("backup_zip")
     if not f or not f.filename:
         flash("Choose a backup .zip first.", "error")
@@ -3792,10 +3977,12 @@ _oauth = {"proc": None, "site": "", "slug": "", "log": os.path.join(CONFIG_ROOT,
 
 
 def _oauth_running() -> bool:
+    """True while a gallery-dl OAuth sign-in is in progress."""
     return _oauth["proc"] is not None and _oauth["proc"].poll() is None
 
 
 def _client_id_set(site: str) -> bool:
+    """True when the user put their own client-id / api-key for this site in gallery-dl.conf."""
     try:
         ext = (json.loads(read_text(CONFIG_FILE) or "{}").get("extractor") or {}).get(site) or {}
         return bool(ext.get("client-id") or ext.get("api-key"))
@@ -3804,6 +3991,7 @@ def _client_id_set(site: str) -> bool:
 
 
 def _oauth_context() -> dict:
+    """Template values for the OAuth tab: tasks using OAuth, the sites, and the sign-in in progress."""
     tasks_list = load_tasks()
     return {"oauth_tasks": [t for t in tasks_list if t.get("oauth_site")], "oauth_sites": OAUTH_SITES,
             "oauth_stdin_sites": OAUTH_STDIN_SITES, "client_ids": {s: _client_id_set(s) for s in OAUTH_SITES},
@@ -3812,11 +4000,13 @@ def _oauth_context() -> dict:
 
 @app.route("/oauth")
 def oauth_page():
+    """Old address: the OAuth page is now a tab on the Config page."""
     return redirect(url_for("config_page") + "#tabOAuth")
 
 
 @app.route("/api/oauth/start", methods=["POST"])
 def api_oauth_start():
+    """Start 'gallery-dl oauth:<site>' for a task's site; its output goes to config/oauth.log."""
     slug = (request.get_json(silent=True) or request.form or {}).get("slug", "")
     tf = _task_dir_or_404(slug)
     site = read_text(os.path.join(tf, "oauth_site.txt")).strip() if tf else ""
@@ -3835,6 +4025,7 @@ def api_oauth_start():
 
 @app.route("/api/oauth/log")
 def api_oauth_log():
+    """Progress of the OAuth sign-in: its log and whether a login is saved yet."""
     site = _oauth["site"]
     return jsonify({"running": _oauth_running(), "site": site, "slug": _oauth["slug"],
                     "log": _ANSI_RE.sub("", read_text(_oauth["log"]))[-20000:],
@@ -3843,6 +4034,7 @@ def api_oauth_log():
 
 @app.route("/api/oauth/paste", methods=["POST"])
 def api_oauth_paste():
+    """Hand the pasted redirect address (or code) to the waiting gallery-dl sign-in."""
     raw = ((request.get_json(silent=True) or request.form or {}).get("value") or "").strip()
     if not _oauth_running():
         return jsonify({"error": "Start the sign-in first."}), 409
@@ -3867,6 +4059,7 @@ def api_oauth_paste():
 
 @app.route("/api/oauth/stop", methods=["POST"])
 def api_oauth_stop():
+    """Cancel the OAuth sign-in in progress."""
     if _oauth_running():
         _oauth["proc"].terminate()
     return jsonify({"ok": True})
@@ -3874,6 +4067,7 @@ def api_oauth_stop():
 
 @app.route("/api/oauth/reset", methods=["POST"])
 def api_oauth_reset():
+    """Forget the saved OAuth login for a site (deletes its cache file)."""
     site = ((request.get_json(silent=True) or request.form or {}).get("site") or "")
     if site not in OAUTH_SITES:
         return jsonify({"error": "Unknown site"}), 400
@@ -3887,6 +4081,10 @@ def api_oauth_reset():
 
 # ── Start-up ────────────────────────────────────────────────────────────────────
 def _startup():
+    """Runs once when the app starts: clear lock files left from last time, load schedules, start the
+    background jobs (disk guard, keep-awake, stall guard, Organise & tag, recycle bin), resume interrupted
+    tasks if that's switched on, and start Kavita if set to.
+    """
     ensure_data_dirs()
     interrupted = sorted(os.path.basename(os.path.dirname(lf)) for lf in glob.glob(os.path.join(TASKS_ROOT, "*", "lock"))
                          if not os.path.exists(os.path.join(os.path.dirname(lf), "stopped")))
