@@ -16,3 +16,5 @@ __pycache__/
 *.log
 cookies*.txt
 *.bak
+/.pytest_cache/
+__pycache__/

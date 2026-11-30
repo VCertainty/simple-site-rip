@@ -21,6 +21,25 @@ python start.py                               # opens http://127.0.0.1:8088
 `start.py` keeps everything (config, tasks, downloads, caches) inside the folder it lives in.
 Stop it with Ctrl+C. To change the port, put a number in `config/port.txt`.
 
+### Run the tests
+```
+python -m pip install -r requirements-dev.txt
+python -m pytest
+```
+About 40 tests, about 3 seconds, no internet needed. They run against a temporary folder, so they never touch
+your tasks or settings. What they cover:
+
+| File | Checks |
+|---|---|
+| `tests/test_helpers.py` | folder names, command-line flags, portable paths, safe UI values |
+| `tests/test_comicinfo.py` | building, reading and replacing `ComicInfo.xml` inside a `.cbz` (pages untouched) |
+| `tests/test_organise.py` | Organise & tag: which files it touches, tags, age rating, artist folders (the site lookup is faked) |
+| `tests/test_tasks.py` | reading a task folder, progress and failed URLs from a log, when a task refuses to start |
+| `tests/test_web.py` | pages load, the licence viewer can't read other files, password sign-in |
+
+When you fix a bug, add a test that fails without the fix. `test_files_from_other_sites_are_left_alone`
+is an example.
+
 ## Pieces
 - **`start.py`** sets environment variables so everything stays inside the folder (`CONFIG_DIR`, `TASKS_DIR`,
   `DOWNLOADS_DIR`, caches). It also writes a first config, rewrites stored paths for the current location,
