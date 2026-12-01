@@ -4,7 +4,8 @@ A guide to reading and changing the code. You only need basic Python and HTML to
 
 ## Start here
 
-Simple Site Rip is a small **Flask** web app that runs **gallery-dl** for you. The logic is in the package
+Simple Site Rip is a small **Flask** web app that runs **gallery-dl** for you. Video & audio tasks are gallery-dl
+runs too: gallery-dl hands their links to **yt-dlp** (see [Video & audio tasks](#video--audio-tasks)). The logic is in the package
 **`app/ssr/`**, one module per area, and every function has a short docstring saying what it does.
 
 New to some of the words? See [Words used in this guide](#words-used-in-this-guide).
@@ -41,6 +42,12 @@ your tasks or settings. What they cover:
 | `tests/test_web.py` | pages load, the licence viewer can't read other files, password sign-in |
 | `tests/test_series_names.py` | chapter files named after their series, ComicInfo series/number, "move to" keeping series folders |
 | `tests/test_task_form.py` | cron weekdays and monthly schedules, the new-task command, the gallery-dl options switch, Quick Download page names |
+| `tests/test_video.py` | video options: save mode, sound levels, format sort, tags and sponsor marks, subtitles, file names, playlist filters, the per-playlist run list, keep newest |
+| `tests/test_videofiles.py` | after a video run: `.m3u8` playlists, pruning old videos, Jellyfin `.nfo` files and posters |
+| `tests/test_reading.py` | series tools: preferred groups, Replace domain, new-chapter names, quiet series, missing chapters and refetch, ComicInfo direction and AniList details (the lookup is faked), the unreachable-site hint |
+| `tests/test_series_chapters.py` | a series link with many chapter folders gives one gallery per chapter |
+| `tests/test_site_limit.py` | the per-site limit on tasks running at once |
+| `tests/test_login_messages.py` | expired or missing logins turned into plain sentences |
 
 When you fix a bug, add a test that fails without the fix. `test_files_from_other_sites_are_left_alone`
 is an example.
@@ -69,6 +76,12 @@ is an example.
 | **directory junction** | a Windows folder shortcut that programs follow as if it were the real folder |
 | **SHA-256** | a fingerprint of a file, used to check a download wasn't damaged or swapped |
 | **Kavita** | a separate, optional comic-reader web app that this app can install and start |
+| **yt-dlp** | the command-line downloader for video sites. Video & audio tasks reach it through gallery-dl's `ytdl` extractor |
+| **ffmpeg** | the program that joins video and sound, converts to MP3, embeds covers and splits tracks. **deno** runs the JavaScript some video sites need. Both are optional one-click installs into `video-tools/` |
+| **.m3u8** | a playlist file: a text list of the files in a playlist, in order. VLC and most players open it |
+| **.nfo** | a small XML file next to a video with its title, date and description, read by Jellyfin and Kodi |
+| **SponsorBlock** | a free, community-run list of sponsor segments in videos. yt-dlp asks it for a video's segments, and they become chapters |
+| **AniList** | a free public database of anime and manga. Optionally asked for a series' summary and genres |
 
 ## Pieces
 - **`start.py`** sets environment variables so everything stays inside the folder (`CONFIG_DIR`, `TASKS_DIR`,
@@ -101,6 +114,9 @@ is an example.
 - **`tools/`**: building a release (`make-release.py`, `collect-licenses.py`) and the licence texts of bundled
   browser libraries (`vendor-licenses/`).
 - **`setup/setup.ps1`**: the first-start set-up that downloads the portable Python.
+- **`browser-extension/`**: the right-click "Send to SSR" extension for Chrome, Edge and Brave (plain JS, only
+  opens `/quick?url=`), plus a `.bat` per browser that opens its Extensions page and copies the folder path.
+- **`video-tools/`** (made when the user installs them, not in the repo): ffmpeg and deno.
 
 ## Map of the code
 Modules only import from modules above them in this table, so there are no import loops. Line numbers
@@ -338,8 +354,9 @@ All POSTs need the CSRF token: it's in `<meta name="csrf-token">`, and JSON call
   - Background jobs log problems and post them to the bell with `_add_message()`.
   - A broad `except Exception` there is deliberate: one bad file must not stop a whole run.
   - Elsewhere, catch only the specific error you expect.
-- **Nothing leaves the PC unless the user asks:** the server listens on `127.0.0.1`, and only downloads,
-  update checks, Kavita installs and notifications go online.
+- **Nothing leaves the PC unless the user asks:** the server listens on `127.0.0.1`, and only these go online:
+  downloads, update checks, the Kavita and video-tools installs, notifications, SponsorBlock (video IDs, only
+  when *Mark sponsors as chapters* is on) and AniList (series names, only when *Look up series details* is on).
 - **No site names in the code:** site-specific values belong in the user's config. The release build
   refuses to package the app if certain names appear in its files.
 - **Every function gets a docstring**, a one-line summary of what it does. Add a comment where the *why*
@@ -376,6 +393,15 @@ Copy an existing example each time. The code is deliberately repetitive, so ther
   the output, so any command-line program works. Progress and the run timeline come from reading
   gallery-dl's output in `logparse.py` (`_EVENT_RE`, `_parse_run`): that's the part you'd rewrite.
 
+**Add a video option** (example: *Even out volume*, `normalize`)
+1. *Default and cleaning:* add the key to `TASK_VIDEO_DEFAULTS` in `videotools.py`, check its value in
+   `_task_video_options()`, and read the form field in `_clean_video_options()`.
+2. *Use it:* add the yt-dlp arguments in `_ytdlp_args()`. Work that must happen after the run (files on disk)
+   goes in `_after_video_run()` in `videofiles.py`, as its own step in a `try`.
+3. *Show it:* add the input to the `kind_fields` macro in `templates/tasks.html` (`{{ prefix }}Video...`), and
+   fill it in `selectTask()` in `static/tasks.js` so Edit shows the saved value.
+4. Add a test in `tests/test_video.py` that checks the arguments.
+
 **Rename or rebrand it**
 - The name is `APP_NAME` in `common.py`, used on the pages, in logs and in notifications. The version is
   `APP_VERSION` next to it.
@@ -398,6 +424,8 @@ The app is written for Windows, but most of it is plain Python. Windows-only cal
 | Very long paths | `_long_path` in `logparse.py` (the `\\?\` prefix) | not needed |
 | Import cookies from a browser | the `_BROWSERS` profile paths in `routes_logins.py` (`%LOCALAPPDATA%`) | change the paths (for example `~/.config/google-chrome`) |
 | Kavita install | `kavita.py`: downloads `kavita-win-x64`, checks it with PowerShell, links folders with `mklink /J` | pick the Linux/macOS download, check it with `hashlib`, use a symlink, or run Kavita yourself and enter its URL and API key |
+| Video tools | `videotools.py`: downloads ffmpeg from the yt-dlp team's Windows builds and deno's Windows zip; expects `ffmpeg.exe` / `ffprobe.exe` | install ffmpeg and deno yourself (package manager or Homebrew) and point `FFMPEG_DIR` at them; the yt-dlp builds have no macOS version |
+| Right-click extension helpers | `browser-extension/*.bat`, `install-helper.cmd` | load the folder by hand: Extensions page > Developer mode > Load unpacked |
 | Release build | `tools/make-release.py` (Windows portable Python) | not needed; run from source |
 
 ## Building a release
