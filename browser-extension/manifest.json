@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Send to Simple Site Rip",
+  "version": "1.0",
+  "description": "Right-click a link, highlighted link text or a page to open it in Simple Site Rip's Quick Download.",
+  "permissions": ["contextMenus", "storage"],
+  "background": { "service_worker": "background.js" },
+  "options_ui": { "page": "options.html", "open_in_tab": false },
+  "icons": { "128": "icon.png" }
+}

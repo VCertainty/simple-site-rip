@@ -8,6 +8,7 @@
   <button class="nav-link" id="tab-btn-notify" data-bs-toggle="tab" data-bs-target="#tabNotify" type="button" role="tab">Notifications</button>
   <button class="nav-link" id="tab-btn-backup" data-bs-toggle="tab" data-bs-target="#tabBackup" type="button" role="tab">Backup &amp; Restore</button>
   <button class="nav-link" id="tab-btn-library" data-bs-toggle="tab" data-bs-target="#tabLibrary" type="button" role="tab">Library</button>
+  <button class="nav-link" id="tab-btn-video" data-bs-toggle="tab" data-bs-target="#tabVideo" type="button" role="tab">Video &amp; audio</button>
   <button class="nav-link" id="tab-btn-security" data-bs-toggle="tab" data-bs-target="#tabSecurity" type="button" role="tab">Security</button>
   <button class="nav-link" id="tab-btn-ui" data-bs-toggle="tab" data-bs-target="#tabUI" type="button" role="tab">UI</button>
   <button class="nav-link" id="tab-btn-about" data-bs-toggle="tab" data-bs-target="#tabAbout" type="button" role="tab">About</button>
@@ -160,6 +161,12 @@
         <div class="row g-3 align-items-end">
           <div class="col-auto"><label class="form-label" for="taskConcurrentMax">Tasks at the same time</label>
             <input type="number" class="form-control" id="taskConcurrentMax" name="task_concurrent_max" value="{{ task_concurrent_max }}" min="1" max="50" style="width:120px"></div>
+          <div class="col-auto"><label class="form-label" for="taskSiteMax">Of those, from the same site</label>
+            <input type="number" class="form-control" id="taskSiteMax" name="task_site_max" value="{{ task_site_max }}" min="1" max="50" style="width:120px"
+              title="Many downloads from one site at once can get you slowed down or blocked. 2 is a safe default."></div>
+          <div class="col-auto"><label class="form-label" for="seriesQuietMonths">Skip quiet series after (months)</label>
+            <input type="number" class="form-control" id="seriesQuietMonths" name="series_quiet_months" value="{{ series_quiet_months }}" min="0" max="60" style="width:120px"
+              title="Scheduled runs skip a series with no new chapter for this many months (0 = never). Running a task by hand still checks every series."></div>
           <div class="col-auto"><label class="form-label" for="lowDiskGb">Stop when free space is below (GB)</label>
             <input type="number" class="form-control" id="lowDiskGb" name="low_disk_gb" value="{{ '%g' % low_disk_gb }}" min="0" step="0.5" style="width:140px"></div>
           <div class="col-auto"><label class="form-label" for="autoRetryTries">Auto-retry failed URLs (times)</label>
@@ -317,6 +324,8 @@
           <label class="form-check-label" for="comicinfo">Add <code>ComicInfo.xml</code> (title, artist, tags, language, pages, source link) to each new .cbz / .zip</label></div>
         <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="seriesNames" name="series_names" value="1" {{ 'checked' if library.series_names }}>
           <label class="form-check-label" for="seriesNames">Name chapter files after their series: <code>Series Name c001.cbz</code> instead of <code>c001.cbz</code> (manga sites; single galleries keep their name)</label></div>
+        <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="seriesLookup" name="series_lookup" value="1" {{ 'checked' if library.series_lookup }}>
+          <label class="form-check-label" for="seriesLookup">Look up series details (summary, genres, finished or ongoing) on <a href="https://anilist.co" target="_blank" rel="noopener">AniList</a>, a free public manga database, and add them to new chapters' <code>ComicInfo.xml</code>. Only the series name is sent; answers are kept for 30 days.</label></div>
         <div class="row g-3 align-items-end">
           <div class="col-auto"><label class="form-label" for="kavitaUrl">Kavita address</label>
             <input type="text" class="form-control" id="kavitaUrl" name="kavita_url" value="{{ library.kavita_url }}" placeholder="http://127.0.0.1:5000" style="width:260px"></div>
@@ -380,6 +389,72 @@
         <input type="hidden" name="action" value="comicinfo_backfill">
         <input type="text" class="form-control" name="folder" placeholder="E:/Comics" required style="max-width:360px">
         <button type="submit" class="btn btn-neutral" onclick="return confirm('Add ComicInfo.xml to every .cbz/.zip in this folder that has none?')">Add to files in this folder</button>
+      </form>
+    </div></section>
+  </div>
+
+  <div class="tab-pane fade" id="tabVideo" role="tabpanel">
+    <section class="card shadow-sm mb-3"><div class="card-body">
+      <h2 class="card-title">Video tools</h2>
+      <p class="text-muted">Video &amp; audio tasks use two free helper programs. {{ app_name }} downloads them for you, straight from
+        their official GitHub pages, and checks each file's checksum. They go in the <code>video-tools</code> folder here;
+        nothing is installed on Windows.</p>
+      <ul class="small">
+        <li><strong>ffmpeg</strong> joins video and sound for HD, and makes MP3s.
+          From <code>github.com/yt-dlp/FFmpeg-Builds</code> (the yt-dlp team's builds of <a href="https://ffmpeg.org" target="_blank" rel="noopener">ffmpeg.org</a>).</li>
+        <li><strong>deno</strong> lets some sites (such as YouTube) list their videos.
+          From <code>github.com/denoland/deno</code> (the official <a href="https://deno.com" target="_blank" rel="noopener">deno.com</a> project).</li>
+      </ul>
+      {% if video_tools.installed %}
+      <p class="mb-2"><span class="text-success">&#10003; Installed</span> · ffmpeg {{ video_tools.versions.ffmpeg or '' }} ·
+        deno {{ video_tools.versions.deno or '' }}</p>
+      <div class="d-flex gap-2 flex-wrap">
+        <form method="post" action="{{ url_for('config_page') }}"><button type="submit" name="action" value="video_tools_install" class="btn btn-neutral" id="vtBtn">Update video tools</button></form>
+        <form method="post" action="{{ url_for('config_page') }}"><button type="submit" name="action" value="video_tools_remove" class="btn btn-caution" onclick="return confirm('Remove ffmpeg and deno? Your videos are kept.')">Remove</button></form>
+      </div>
+      {% else %}
+      <form method="post" action="{{ url_for('config_page') }}">
+        <button type="submit" name="action" value="video_tools_install" class="btn btn-go" id="vtBtn">Install video tools</button>
+        <span class="form-text ms-2">About 135 MB, one time.</span>
+      </form>
+      {% endif %}
+      <div id="vtJob" class="alert alert-info mt-3 mb-0" {{ '' if video_tools.job.running else 'hidden' }}>{{ video_tools.job.step }}</div>
+      {% if video_tools.job.error %}<div class="alert alert-danger mt-3 mb-0">Install failed: {{ video_tools.job.error }}</div>{% endif %}
+    </div></section>
+    <script>
+      (function () {
+        var box = document.getElementById('vtJob');
+        function poll() {
+          fetch('/api/video-tools/status').then(function (r) { return r.json(); }).then(function (s) {
+            if (s.job.running) { box.hidden = false; box.textContent = s.job.step; setTimeout(poll, 1500); }
+            else if (!box.hidden) location.reload();
+          }).catch(function () { setTimeout(poll, 3000); });
+        }
+        if (!box.hidden) poll();
+      })();
+    </script>
+    <section class="card shadow-sm"><div class="card-body">
+      <h2 class="card-title">Video &amp; audio folder</h2>
+      <p class="text-muted">Where video &amp; audio tasks save, kept apart from your reading downloads. Each task gets its own
+        folder inside it. Point it at a media server's library folder (Jellyfin, Plex) to watch there.</p>
+      <form method="post" action="{{ url_for('config_page') }}" class="d-flex gap-2 flex-wrap">
+        <input type="hidden" name="action" value="video_folder">
+        <input type="text" class="form-control" name="video_folder" value="{{ video_folder }}" required style="max-width:360px" spellcheck="false">
+        <button type="submit" class="btn btn-go">Save</button>
+      </form>
+      <div class="form-text"><code>%APPDIR%</code> = this program's folder (stays portable). Existing tasks keep their own download folder.</div>
+    </div></section>
+
+    <section class="card shadow-sm mt-3"><div class="card-body">
+      <h2 class="card-title">Jellyfin / Kodi</h2>
+      <p class="text-muted">After each video task run, write the files media servers read: a <code>.nfo</code> per video (title,
+        date, description, channel), its picture as <code>-thumb.jpg</code>, and <code>tvshow.nfo</code> + <code>poster.jpg</code>
+        for the task folder. In Jellyfin, add the video &amp; audio folder as a <strong>Shows</strong> library.</p>
+      <form method="post" action="{{ url_for('config_page') }}" class="d-flex gap-3 align-items-center">
+        <input type="hidden" name="action" value="video_jellyfin">
+        <div class="form-check"><input class="form-check-input" type="checkbox" id="jellyfinFiles" name="jellyfin_files" value="1"{{ ' checked' if video_jellyfin }}>
+          <label class="form-check-label" for="jellyfinFiles">Write Jellyfin / Kodi files</label></div>
+        <button type="submit" class="btn btn-go">Save</button>
       </form>
     </div></section>
   </div>

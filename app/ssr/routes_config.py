@@ -29,9 +29,13 @@ from .library import (
     LIBRARY_FILE, _ORG_JOB, _backfill_comicinfo, _library_rescan, _library_settings, _organise_library,
     _organise_settings)
 from .kavita import KAVITA_DIR, KAVITA_EXE, _KAVITA_JOB, _kavita_install, _kavita_start, _kavita_state, _kavita_stop
+from .videotools import (
+    _VIDEO_TOOLS_JOB, _save_jellyfin_files, _save_video_folder, _video_settings, _video_folder, _video_tools_install, _video_tools_remove,
+    _video_tools_state)
+from .readingtools import _series_quiet_months, _set_series_quiet_months
 from .engine import (
     AUTO_RETRY_FILE, LOW_DISK_FILE, TASK_FORM_FILE, TRASH_ROOT, WATCHDOG_FILE, _auto_retry_settings,
-    _invalidate_task_cache, _low_disk_gb, _reschedule_task, _set_task_max_concurrent, _task_form_settings, _trash_list,
+    _invalidate_task_cache, _low_disk_gb, _reschedule_task, _set_task_max_concurrent, _set_task_site_max, _task_form_settings, _trash_list,
     _watchdog_settings, load_tasks)
 from .web import (
     PASSWORD_FILE, UI_COLOURS, UI_FILE, UI_FITS, UI_FONTS, UI_ROLES, UI_WEIGHTS, _UI_PICS, _password_hash,
@@ -45,6 +49,12 @@ from .routes_logins import _oauth_context
 def api_organise_status():
     """Progress of the current or last Organise & tag run (polled by the Library tab)."""
     return jsonify(dict(_ORG_JOB))
+
+
+@app.route("/api/video-tools/status")
+def api_video_tools_status():
+    """Video tools (ffmpeg, deno) status and install progress as JSON (see _video_tools_state)."""
+    return jsonify(_video_tools_state())
 
 
 @app.route("/api/kavita/status")
@@ -87,6 +97,8 @@ def config_page():
         elif action == "task_settings":
             try:
                 _set_task_max_concurrent(int(request.form.get("task_concurrent_max", "5")))
+                _set_task_site_max(int(request.form.get("task_site_max", "2") or 2))
+                _set_series_quiet_months(int(request.form.get("series_quiet_months", "6") or 0))
                 low = request.form.get("low_disk_gb")
                 if low not in (None, ""):
                     write_text(LOW_DISK_FILE, f"{max(0.0, float(low)):g}")
@@ -103,6 +115,22 @@ def config_page():
                 flash("Task settings saved.", "success")
             except ValueError:
                 flash("Please enter numbers only.", "error")
+        elif action == "video_tools_install":
+            if _VIDEO_TOOLS_JOB["running"]:
+                flash("The video tools are already being installed.", "info")
+            else:
+                threading.Thread(target=_video_tools_install, daemon=True).start()
+                flash("Downloading the video tools - this page shows the progress.", "success")
+        elif action == "video_tools_remove":
+            _video_tools_remove()
+            flash("Video tools removed. Your videos were kept.", "success")
+        elif action == "video_folder":
+            problem = _save_video_folder(request.form.get("video_folder", ""))
+            flash(problem or "Video & audio folder saved. New video tasks download there.", "error" if problem else "success")
+        elif action == "video_jellyfin":
+            on = request.form.get("jellyfin_files") == "1"
+            _save_jellyfin_files(on)
+            flash("Jellyfin / Kodi files are " + ("on: added after each video task run." if on else "off."), "success")
         elif action == "kavita_install":
             user, pw = request.form.get("k_user", "").strip(), request.form.get("k_password", "")
             comics = (request.form.get("k_comics", "").strip().strip('"').replace("\\", "/")
@@ -144,6 +172,7 @@ def config_page():
         elif action in ("library_settings", "library_test"):
             s = {**_library_settings(), "comicinfo": request.form.get("comicinfo") == "1",
                  "series_names": request.form.get("series_names") == "1",
+                 "series_lookup": request.form.get("series_lookup") == "1",
                  "kavita_url": request.form.get("kavita_url", "").strip().rstrip("/"),
                  "kavita_key": request.form.get("kavita_key", "").strip() or _library_settings().get("kavita_key", "")}
             if s["kavita_url"] and not s["kavita_url"].startswith(("http://", "https://")):
@@ -264,10 +293,10 @@ def config_page():
                 return redirect(url_for("config_page") + {"task_settings": "#tabScheduler", "notify_settings": "#tabNotify",
                                                            "notify_test": "#tabNotify"}.get(action, ""))
     return render_template("config.html", config_text=text, config_path=CONFIG_FILE, config_error_line=err_line,
-                           config_error_col=err_col, task_concurrent_max=engine._task_max_concurrent, low_disk_gb=_low_disk_gb(),
+                           config_error_col=err_col, task_concurrent_max=engine._task_max_concurrent, task_site_max=engine._task_site_max, series_quiet_months=_series_quiet_months(), low_disk_gb=_low_disk_gb(),
                            auto_retry=_auto_retry_settings(), task_form=_task_form_settings(), trash=_trash_list(), watchdog=_watchdog_settings(),
                            autostart=os.path.exists(_startup_file()), is_windows=os.name == "nt",
-                           has_password=bool(_password_hash()), library=_library_settings(), kavita=_kavita_state(), organise=dict(_ORG_JOB, **_organise_settings()),
+                           has_password=bool(_password_hash()), library=_library_settings(), kavita=_kavita_state(), video_tools=_video_tools_state(), video_folder=_video_folder(), video_jellyfin=bool(_video_settings().get("jellyfin_files")), organise=dict(_ORG_JOB, **_organise_settings()),
                            ui=_ui_settings(), ui_fonts=UI_FONTS, ui_colours=UI_COLOURS, ui_has_bg=bool(_ui_background_file()),
                            ui_has_panel=bool(_ui_picture("panel")), ui_fits=UI_FITS,
                            ui_roles=UI_ROLES, ui_weights=UI_WEIGHTS,

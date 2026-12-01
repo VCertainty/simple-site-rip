@@ -5,26 +5,28 @@
 > ignore it: everything here is explained more fully in [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md).
 
 Simple Site Rip is a Flask web app (Windows-first, portable) that saves and runs gallery-dl downloads as tasks.
+Video & audio tasks are gallery-dl runs that hand their links to yt-dlp (see `app/ssr/videotools.py`).
 
 ## Layout
 - `start.py`: sets folders, then serves `app/app.py` with waitress on `127.0.0.1:8088`.
 - `app/app.py`: a short entry point. It imports `ssr.web.app`, imports the `routes_*` modules and calls `_startup()`.
 - `app/ssr/`: all server code, one module per area. See "Map of the code" in `docs/HOW-IT-WORKS.md`.
 - `app/templates/` holds the Jinja pages, and `app/static/` the plain JS/CSS (no build step).
+- `browser-extension/`: the right-click "Send to SSR" extension (plain JS, no build step). It only opens `/quick?url=`.
 - `tests/` holds the pytest tests. The version is `APP_VERSION` in `app/ssr/common.py`.
 - There's no database: a task is a folder of small files in `tasks/<slug>/`, and settings are JSON files in `config/`.
 
 ## Commands
 ```
 pip install -r requirements-dev.txt
-python -m pytest            # about 55 tests in about 3 s, offline; runs in a temp folder, never touches real data
+python -m pytest            # about 110 tests in about 4 s, offline; runs in a temp folder, never touches real data
 python start.py             # run the app from source
 ```
 
 ## Rules
 1. **Run `python -m pytest` after every change.** A bug fix gets a test that fails without the fix.
-2. **Import direction:** `common, messages, logparse, library, kavita, engine, troubleshoot, web, startup,
-   routes_tasks, routes_quick, routes_logins, routes_config`. A module may only import from modules before it
+2. **Import direction:** `common, messages, logparse, seriesinfo, library, kavita, videotools, videofiles,
+   readingtools, engine, troubleshoot, web, startup, routes_tasks, routes_quick, routes_logins, routes_config`. A module may only import from modules before it
    in this list. No circular imports.
 3. **Engine's live counters** (`_task_max_concurrent`, `_tasks_running`, `_tasks_queued`) change at run time. Read
    them as `engine._tasks_running` (with `from . import engine`), never `from .engine import _tasks_running`.

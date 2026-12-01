@@ -64,6 +64,9 @@
   <h2 class="card-title">Send pages here in one tap</h2>
   <p class="mb-2"><strong>Computer:</strong> drag this button to your browser's bookmarks bar. On any gallery page, click it and the page's address is filled in here, ready to download.</p>
   <p><a class="btn btn-neutral" id="bookmarklet" href="javascript:location.href='{{ base_url }}/quick?url='+encodeURIComponent(location.href)" onclick="alert('Drag this button to your bookmarks bar instead of clicking it.'); return false;">&#8595; Send to {{ app_name }}</a></p>
+  <p class="small text-muted"><strong>Prefer right-click?</strong> Chrome, Edge and Brave can add <em>Send link to SSR Quick Download</em>
+    to the right-click menu: in the <code>browser-extension</code> folder inside the {{ app_name }} folder, double-click
+    <em>SSR - Add right-click to Edge</em> (or Chrome / Brave) and follow its 3 steps.</p>
   <p class="mb-1"><strong>iPhone / iPad:</strong> in the Shortcuts app make a new shortcut: <em>Receive</em> URLs from the Share Sheet &rarr; add the action <em>Open URLs</em> with:</p>
   <pre class="small user-select-all mb-2">{{ base_url }}/quick?url=[Shortcut Input]</pre>
   <p class="small text-muted mb-1">(Insert <em>Shortcut Input</em> from the variables list; turn on "Show in Share Sheet".) Then on any page: Share &rarr; your shortcut.</p>

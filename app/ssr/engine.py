@@ -15,6 +15,7 @@ import threading
 import time
 from pathlib import Path
 from typing import Optional
+from urllib.parse import urlparse
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
@@ -26,9 +27,14 @@ from .common import (
     _portable_cmd, _tail_lines, ensure_data_dirs, is_valid_slug, log, read_text, write_text)
 from .messages import _add_message, _notify
 from .logparse import (
-    _cleanup_partial, _failed_urls, _fmt_duration, _long_path, _parse_run, _pump_output, _save_run_report,
-    _split_cmd, _task_destination)
+    _cleanup_partial, _failed_urls, _fmt_duration, _login_expiring, _login_problem, _long_path, _parse_run,
+    _pump_output, _read_last_run, _run_galleries, _save_run_report, _site_unreachable, _split_cmd, _task_destination)
 from .library import THUMBS_DIR, THUMBS_KEEP_DAYS, _add_comicinfo, _library_rescan, _library_settings
+from .videofiles import _after_video_run
+from .videotools import _task_kind, _task_video_options, _video_gdl_args, _video_run_input
+from .readingtools import (
+    _groups_filter_args, _new_chapters, _new_chapters_text, _reading_options, _reading_run_input, _record_series,
+    _series_quiet_months)
 
 
 # ── Task list ───────────────────────────────────────────────────────────────────
@@ -59,6 +65,7 @@ def _task_info(slug: str) -> dict:
         status = "idle"
     next_run = _next_run(schedule) if schedule and croniter.is_valid(schedule) else None
     oauth_site = read_text(p("oauth_site.txt")).strip()
+    kind = _task_kind(tf)
     return {
         "slug": slug, "id": slug, "name": read_text(p("name.txt")).strip() or slug,
         "schedule": schedule, "next_run": next_run, "status": status,
@@ -71,6 +78,8 @@ def _task_info(slug: str) -> dict:
         "move_to": read_text(p("move_to.txt")).strip(),
         "oauth_site": oauth_site if oauth_site in OAUTH_SITES else "",
         "oauth_authenticated": oauth_site in OAUTH_SITES and _cache_has_token(_oauth_cache_path(oauth_site)),
+        "kind": kind, "video": _task_video_options(tf) if kind == "video" else {},
+        "reading": _reading_options(tf) if kind == "reading" else {},
     }
 
 
@@ -97,6 +106,34 @@ try:
     _task_max_concurrent = max(1, min(50, int(read_text(_MAX_FILE).strip() or 5)))
 except ValueError:
     _task_max_concurrent = 5
+# Per site: running many tasks against one site at once gets you slowed down or blocked, so by default only 2
+# tasks per site run together (the rest wait their turn). Users can raise it up to the overall limit.
+_SITE_MAX_FILE = os.path.join(CONFIG_ROOT, "task_site_max.txt")
+_SITE_MAX_DEFAULT = 2
+_site_running = {}   # site (host name) -> how many of its tasks are running
+try:
+    _task_site_max = max(1, min(50, int(read_text(_SITE_MAX_FILE).strip() or _SITE_MAX_DEFAULT)))
+except ValueError:
+    _task_site_max = _SITE_MAX_DEFAULT
+
+
+def _set_task_site_max(n: int) -> None:
+    """Change how many tasks for the same site may run at once (1-50), save it, and wake any waiting task."""
+    global _task_site_max
+    with _slot_cond:
+        _task_site_max = max(1, min(50, int(n)))
+        write_text(_SITE_MAX_FILE, str(_task_site_max))
+        _slot_cond.notify_all()
+
+
+def _task_site(task_folder: str) -> str:
+    """The site a task downloads from: the host name of its first URL, without 'www.' ('' if none)."""
+    for line in read_text(os.path.join(task_folder, "urls.txt")).splitlines():
+        line = line.strip()
+        if line.startswith(("http://", "https://")):
+            host = (urlparse(line).hostname or "").lower()
+            return host[4:] if host.startswith("www.") else host
+    return ""
 
 
 def _set_task_max_concurrent(n: int) -> None:
@@ -108,23 +145,29 @@ def _set_task_max_concurrent(n: int) -> None:
         _slot_cond.notify_all()
 
 
-def _acquire_slot() -> None:
-    """Block until a run slot is free, then take it. Tasks over the limit wait here (shown as 'queued')."""
+def _acquire_slot(site: str = "") -> None:
+    """Block until a run slot is free, overall and for this task's site, then take it. Tasks over either
+    limit wait here (shown as 'queued')."""
     global _tasks_running, _tasks_queued
     with _slot_cond:
         _tasks_queued += 1
-        while _tasks_running >= _task_max_concurrent:
+        while _tasks_running >= _task_max_concurrent or (site and _site_running.get(site, 0) >= _task_site_max):
             _slot_cond.wait()
         _tasks_queued -= 1
         _tasks_running += 1
+        if site:
+            _site_running[site] = _site_running.get(site, 0) + 1
 
 
-def _release_slot() -> None:
-    """Give a run slot back and let one waiting task start."""
+def _release_slot(site: str = "") -> None:
+    """Give a run slot back and let waiting tasks check again."""
     global _tasks_running
     with _slot_cond:
         _tasks_running = max(0, _tasks_running - 1)
-        _slot_cond.notify()
+        if site:
+            _site_running[site] = max(0, _site_running.get(site, 0) - 1)
+        # all waiters, not one: the task that can start now may be one for a different site
+        _slot_cond.notify_all()
 
 
 # ── Schedules ───────────────────────────────────────────────────────────────────
@@ -182,7 +225,14 @@ def _scheduled_run(slug: str) -> None:
     """
     if os.path.exists(os.path.join(TASKS_ROOT, slug, "archived")):
         return  # archived tasks are kept but never run on their schedule
+    marker = os.path.join(TASKS_ROOT, slug, "scheduled")   # tells the run it was not started by hand
+    write_text(marker, "")
     ok, msg = _start_task(slug)
+    if not ok:
+        try:
+            os.remove(marker)
+        except OSError:
+            pass
     if not ok and "already running" not in msg:
         with open(os.path.join(TASKS_ROOT, slug, "logs.txt"), "a", encoding="utf-8") as f:
             f.write(f"\n{APP_NAME}: scheduled run skipped - {msg}\n")
@@ -256,7 +306,13 @@ def run_task_background(task_folder: str, input_file: Optional[str] = None) -> N
     """
     p = lambda n: os.path.join(task_folder, n)
     lock_path, pid_path, stopped_path, logs_path = p("lock"), p("pid"), p("stopped"), p("logs.txt")
-    _acquire_slot()
+    scheduled = os.path.exists(p("scheduled"))   # started by its schedule (quiet series may be skipped)
+    try:
+        os.remove(p("scheduled"))
+    except OSError:
+        pass
+    site = _task_site(task_folder)
+    _acquire_slot(site)
     ran_to_end = False
     was_stopped = False
     try:
@@ -298,6 +354,29 @@ def run_task_background(task_folder: str, input_file: Optional[str] = None) -> N
             if ((lib_settings.get("comicinfo") or lib_settings.get("series_names")) and ({"--cbz", "--zip"} & set(parts))
                     and "--write-info-json" not in parts):
                 parts.insert(1 if "gallery_dl" not in parts[:3] else parts.index("gallery_dl") + 1, "--write-info-json")
+            if _task_kind(task_folder) == "video":   # send the links to yt-dlp with this task's video options
+                parts += _video_gdl_args(task_folder)
+                # Each playlist link gets its own folder: swap the URL list for one with per-link folders.
+                for i, part in enumerate(parts):
+                    if part in ("-i", "--input-file") and i + 1 < len(parts):
+                        parts[i + 1] = _video_run_input(task_folder, parts[i + 1])
+                    elif part.startswith("--input-file="):
+                        parts[i] = "--input-file=" + _video_run_input(task_folder, part.split("=", 1)[1])
+            elif _task_kind(task_folder) == "reading":
+                parts += _groups_filter_args(_reading_options(task_folder))   # one version per chapter
+                months = _series_quiet_months()
+                if scheduled and not input_file and months:   # skip series with no new chapter for months
+                    for i, part in enumerate(parts):
+                        if part in ("-i", "--input-file") and i + 1 < len(parts):
+                            parts[i + 1], skipped = _reading_run_input(task_folder, parts[i + 1], months)
+                        elif part.startswith("--input-file="):
+                            new_file, skipped = _reading_run_input(task_folder, part.split("=", 1)[1], months)
+                            parts[i] = "--input-file=" + new_file
+                        else:
+                            continue
+                        if skipped:
+                            retry_note += (f"{APP_NAME}: skipped {skipped} series with no new chapter for {months}+ "
+                                           "months (a run started by hand checks them all)\n")
             parts += ["-c", _debug_overlay(task_folder)]   # last, so it wins over gallery-dl.conf
 
         try:
@@ -355,9 +434,13 @@ def run_task_background(task_folder: str, input_file: Optional[str] = None) -> N
                 logf.write(f"\nTask timed out after {timeout}s.\n")
             else:
                 logf.write(f"\nTask exited with code {returncode}.\n")
+        # An expired or missing login, in plain words (also checked when the run "succeeded" with some failures)
+        run_log = "" if was_stopped else _read_last_run(task_folder, tail_bytes=512 * 1024)
+        login = _login_problem(run_log)
         if not success and not was_stopped:
             Path(p("error")).touch()
-            write_text(p("last_error.txt"), f"Timed out after {timeout}s." if timed_out else _errors_from_log(logs_path))
+            errors = f"Timed out after {timeout}s." if timed_out else _errors_from_log(logs_path)
+            write_text(p("last_error.txt"), (login + "\n\n" if login else "") + errors)
         _record_run(task_folder, success, duration, was_stopped)
         try:
             _save_run_report(task_folder, {"exit_code": returncode, "stopped_by_user": was_stopped and not stop_reason,
@@ -365,10 +448,31 @@ def run_task_background(task_folder: str, input_file: Optional[str] = None) -> N
         except Exception:
             log.warning("Could not save run report for %s", task_folder, exc_info=True)
         name = read_text(p("name.txt")).strip() or os.path.basename(task_folder)
+        reading = _task_kind(task_folder) == "reading"
+        new_text = ""
+        if reading and not was_stopped:
+            try:
+                run = _parse_run(task_folder)
+                _record_series(task_folder, run)      # for skipping quiet series and "fetch missing chapters"
+                new_text = _new_chapters_text(_new_chapters(run))
+            except Exception:
+                log.warning("Series bookkeeping failed for %s", task_folder, exc_info=True)
+        moved = "" if login or success or was_stopped else _site_unreachable(run_log)
+        if moved:
+            write_text(p("last_error.txt"), moved + "\n\n" + read_text(p("last_error.txt")))
+            _add_message("warn", f"Site unreachable: {name}", moved, slug=os.path.basename(task_folder))
+        expiring = "" if login else _login_expiring(run_log)
+        if login or expiring:
+            _add_message("warn", f"{'Login needed' if login else 'Login expiring soon'}: {name}", login or expiring,
+                         slug=os.path.basename(task_folder))
         if success:
-            _notify("finish", f"Finished: {name}", f"{name} finished in {_fmt_duration(duration)}.", slug=os.path.basename(task_folder))
+            done = f"{name} finished in {_fmt_duration(duration)}."
+            _notify("finish", f"Finished: {name}", f"{done} New: {new_text}" if new_text else done,
+                    slug=os.path.basename(task_folder))
         elif not was_stopped:
-            _notify("fail", f"Failed: {name}", f"{name} ended with an error after {_fmt_duration(duration)}. Open {APP_NAME} to see the log.", slug=os.path.basename(task_folder))
+            _notify("fail", f"Failed: {name}", f"{name}: {login}" if login else
+                    f"{name} ended with an error after {_fmt_duration(duration)}. Open {APP_NAME} to see the log.",
+                    slug=os.path.basename(task_folder))
         ran_to_end = not was_stopped
         if success:
             try:
@@ -377,12 +481,16 @@ def run_task_background(task_folder: str, input_file: Optional[str] = None) -> N
                 pass
         renamed = {}
         try:
-            renamed = _add_comicinfo(task_folder)   # also gives chapters their series name
+            direction = _reading_options(task_folder)["direction"] if reading else ""
+            renamed = _add_comicinfo(task_folder, direction)   # also gives chapters their series name
         except Exception:
             log.warning("ComicInfo step failed for %s", task_folder, exc_info=True)
         if not was_stopped:
             _move_finished(task_folder, renamed)
-            _library_rescan()
+            if _task_kind(task_folder) == "reading":   # only reading tasks feed the comic reader
+                _library_rescan()
+        if _task_kind(task_folder) == "video":   # also after a stop: tidy and list what did download
+            _after_video_run(task_folder, _task_destination(read_text(p("command.txt")) or ""))
         _maybe_auto_retry(task_folder, input_file, was_stopped)
     except Exception as exc:
         log.exception("Task run failed: %s", task_folder)
@@ -391,7 +499,7 @@ def run_task_background(task_folder: str, input_file: Optional[str] = None) -> N
         Path(p("error")).touch()
         write_text(p("last_error.txt"), str(exc))
     finally:
-        _release_slot()
+        _release_slot(site)
         for n in (lock_path, pid_path):
             try:
                 os.remove(n)
@@ -553,11 +661,14 @@ def _move_finished(task_folder: str, renamed: Optional[dict] = None) -> None:
     renamed = renamed or {}
     download_root = _task_destination(read_text(os.path.join(task_folder, "command.txt")) or "")
     moved, problems = 0, []
-    for it in run["items"]:
-        if it.get("status") != "done" or not it.get("folder"):
+    for it in _run_galleries(run):   # one entry per chapter folder for a series link
+        if not it.get("folder"):
             continue
         pack = it.get("pack") or {}
         packed = os.path.join(os.path.dirname(it["folder"]), pack["name"]) if pack.get("name") else ""
+        # A chapter the ComicInfo step just renamed is finished, though its old archive name is gone now.
+        if it.get("status") != "done" and packed not in renamed:
+            continue
         if packed in renamed:
             src = renamed[packed]
         else:

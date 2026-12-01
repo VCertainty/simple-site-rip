@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.6.0
+- **Video & audio tasks.** A task now has a type: *Reading* (as before) or *Video & audio*, picked for you from
+  the first link. Video tasks save from video sites through yt-dlp: single videos, **whole playlists** and
+  channels, with a quality cap, a choice of video with sound, video only or audio only (MP3), four sound levels
+  (Low, Medium, High, Lossless) and *English subtitles*. Each playlist gets its own folder and a `.m3u8` playlist file that VLC plays in order. Re-running a playlist task fetches only
+  new videos, and one broken video no longer stops the rest. Videos streamed in pieces download 4 pieces at
+  once. Quick Download handles video links too.
+- Video & audio downloads have their own folder (Config > Video & audio, default `videos`), kept apart from
+  reading downloads. The task list has *Reading* / *Video* filter chips.
+- **Install video tools** (Config > Video & audio): one click downloads ffmpeg (HD video, MP3) and deno (needed by
+  some sites) from their official GitHub releases into the program folder, checksum-checked. Still portable.
+- **Right-click "Send to SSR"** for Chrome, Edge and Brave: a small extension in the new `browser-extension`
+  folder sends a link, highlighted link text or the page to Quick Download (double-click *SSR - Add right-click to Edge/Chrome/Brave.bat* to install).
+- **More video options:** sponsor segments marked as chapters (nothing cut), cover art, tags and chapters
+  embedded, subtitle languages and automatic subtitles, skip Shorts / livestreams / short videos / older
+  uploads, keep only the newest N, split an album into tracks by chapter, even out volume, and Jellyfin/Kodi
+  `.nfo` files and posters (Config > Video & audio). Files start with the upload date.
+- **Series tools for reading tasks:** reading direction and preferred translation groups per task; *Site moved?
+  Replace domain* for every task at once; *Missing chapters* with *Fetch them*; the *Finished* alert names new
+  chapters; scheduled runs skip series quiet for 6+ months (Config > Task Scheduler); optional series details
+  from AniList (Config > Library).
+- **At most 2 tasks per site at once** by default (Config > Task Scheduler, adjustable).
+- **Logins in plain words:** an expired or soon-expiring login, a not-a-bot check or an unreachable site gets a
+  clear message with what to do.
+- Fixed: a series link that downloaded many chapters only renamed and moved its first chapter.
+- New dependencies: `yt-dlp-ejs` and `curl_cffi` (yt-dlp's recommended companions), and `mutagen` (cover art in audio files).
+
 ## 1.5.1
 - **Easier schedules.** *Recurring* now has a Time box (24-hour, 15:00 to start with), M T W T F S S day boxes
   and Daily / Weekly / Monthly (Monthly = the first ticked weekday of each month). *Custom* still takes a cron

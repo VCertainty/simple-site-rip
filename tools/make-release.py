@@ -25,7 +25,7 @@ ROOT = os.path.dirname(HERE)
 PY_URL = ("https://github.com/astral-sh/python-build-standalone/releases/download/20261124/"
           "cpython-3.12.16%2B20261124-x86_64-pc-windows-msvc-install_only_stripped.tar.gz")
 PY_SHA256 = "96694b50dcfde13d56e40346ddaa552a9cd650290e9b933cecf83c1d82226960"
-INCLUDE = ["app", "setup", "docs", "config/extractors/README.md", "tools", "start.py", "Start Simple Site Rip.bat",
+INCLUDE = ["app", "browser-extension", "setup", "docs", "config/extractors/README.md", "tools", "start.py", "Start Simple Site Rip.bat",
            "requirements.txt", "LICENSE", "README.md", "CHANGELOG.md"]
 
 

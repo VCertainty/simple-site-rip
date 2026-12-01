@@ -12,8 +12,10 @@ import sys
 from flask import flash, jsonify, redirect, render_template, request, send_file, send_from_directory, url_for
 
 from .common import (
-    CONFIG_FILE, CONFIG_ROOT, CREATE_NO_WINDOW, DOWNLOADS_ROOT, _tail_lines, ensure_data_dirs, write_text)
+    CONFIG_FILE, CONFIG_ROOT, CREATE_NO_WINDOW, DOWNLOADS_ROOT, _expand_root, _tail_lines, ensure_data_dirs,
+    write_text)
 from .logparse import LOG_TAIL_LINES, _recent_files
+from .videotools import TASK_VIDEO_DEFAULTS, _is_video_url, _video_folder, _video_gdl_args_for
 from .engine import load_tasks
 from .web import app
 
@@ -36,7 +38,11 @@ QUICK_NAMING = {
 
 
 def _quick_command(url: str) -> list:
-    """The gallery-dl command line for one Quick Download (run from QUICK_DIR, so the archive lives there)."""
+    """The gallery-dl command line for one Quick Download (run from QUICK_DIR, so the archive lives there).
+    A video link goes to the video folder, into a "Quick downloads" sub-folder, with the default video options."""
+    if _is_video_url(url):
+        return [sys.executable, "-m", "gallery_dl", "--config", CONFIG_FILE, "--destination", _expand_root(_video_folder()),
+                "--download-archive", "archive.sqlite", *_video_gdl_args_for(TASK_VIDEO_DEFAULTS, "Quick downloads"), url]
     naming = [arg for key, value in QUICK_NAMING.items() for arg in ("-o", f"{key}={json.dumps(value)}")]
     return [sys.executable, "-m", "gallery_dl", "--config", CONFIG_FILE, "--destination", DOWNLOADS_ROOT,
             "--download-archive", "archive.sqlite", *naming, url]

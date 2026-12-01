@@ -487,10 +487,80 @@
     else { b.innerHTML = '&#10074;&#10074; Pause'; b.className = 't-btn t-btn-pause'; }
   }
 
+  /* ── Task type: Reading or Video & audio ─────────────────────────────── */
+  // Video tasks show their own options and hide the comic-only ones; p is 'c' (New) or 'e' (Edit).
+  // Missing chapters of a reading task: one row per series with a "Fetch them" button (action fetch_missing).
+  function loadMissingChapters(slug, btn) {
+    var box = $('dMissing');
+    box.hidden = true;
+    if (btn.dataset.kind === 'video') return;
+    fetch('/api/tasks/' + encodeURIComponent(slug) + '/missing-chapters').then(function (r) { return r.json(); })
+      .then(function (data) {
+        if (slug !== selSlug || !data.series || !data.series.length) return;   // another task was picked meanwhile
+        var list = $('dMissingList');
+        list.textContent = '';
+        data.series.forEach(function (s) {
+          var f = document.createElement('form');
+          f.method = 'post'; f.action = btn.dataset.actionUrl; f.className = 'd-flex align-items-center gap-2 mb-1';
+          var shown = s.missing.slice(0, 15).join(', ') + (s.missing.length > 15 ? ' … (' + s.missing.length + ')' : '');
+          var label = document.createElement('span');
+          label.className = 'small text-break';
+          label.textContent = s.series + ': ' + shown;
+          [['action', 'fetch_missing'], ['series', s.series], ['chapters', s.missing.join(',')]].forEach(function (kv) {
+            var i = document.createElement('input');
+            i.type = 'hidden'; i.name = kv[0]; i.value = kv[1]; f.appendChild(i);
+          });
+          var b = document.createElement('button');
+          b.type = 'submit'; b.className = 't-btn t-btn-action'; b.textContent = 'Fetch them';
+          b.disabled = !s.url;
+          if (!s.url) b.title = 'Run the task once first.';
+          f.appendChild(label); f.appendChild(b);
+          list.appendChild(f);
+        });
+        $('dMissingSum').textContent = 'Missing chapters (' + data.series.length + ' series)';
+        box.hidden = false;
+      }).catch(function () {});
+  }
+
+  function syncKind(p) {
+    var video = $(p + 'KindVideo').checked, audio = $(p + 'VideoMode').value === 'audio';
+    $(p + 'VideoOpts').hidden = !video;
+    $(p + 'ReadingOpts').hidden = video;
+    $(p + 'MoveWrap').hidden = video;
+    $(p + 'Presets').hidden = video;   // the command presets are for comic and gallery sites
+    $(p + 'VideoQuality').disabled = audio;
+    $(p + 'VideoSubs').disabled = audio;
+    $(p + 'VideoAudioWrap').hidden = $(p + 'VideoMode').value === 'video';   // video only has no sound
+    $(p + 'VideoAudioExtras').hidden = !audio;      // splitting and evening out volume are for audio files
+    $(p + 'VideoSubsRow').hidden = audio;           // audio files have no subtitles
+    var d = $(p + 'Dest');
+    if (d.dataset.video) d.placeholder = video ? d.dataset.video : d.dataset.reading;
+  }
+  ['c', 'e'].forEach(function (p) {
+    [p + 'KindReading', p + 'KindVideo', p + 'VideoMode'].forEach(function (id) {
+      $(id).addEventListener('change', function () { syncKind(p); });
+    });
+  });
+  // New task: pick the type from the first link until the user chooses one themselves.
+  var kindChosen = false, kindTimer = null;
+  ['cKindReading', 'cKindVideo'].forEach(function (id) { $(id).addEventListener('click', function () { kindChosen = true; }); });
+  $('cUrls').addEventListener('input', function () {
+    clearTimeout(kindTimer);
+    kindTimer = setTimeout(function () {
+      var first = ($('cUrls').value.split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean)[0]) || '';
+      if (kindChosen || !/^https?:\/\//.test(first)) return;
+      fetch('/api/url-kind?url=' + encodeURIComponent(first)).then(function (r) { return r.json(); }).then(function (d) {
+        if (kindChosen) return;
+        $(d.kind === 'video' ? 'cKindVideo' : 'cKindReading').checked = true;
+        syncKind('c');
+      }).catch(function () {});
+    }, 700);
+  });
+
   /* ── Selecting a task ────────────────────────────────────────────────── */
   var editDraftOpts = {
     afterRestore: function () {
-      syncSchedule('e'); eCmdH.value = eCmd.value;
+      syncSchedule('e'); syncKind('e'); eCmdH.value = eCmd.value;
       if (eUrls.value.trim()) { eUrls.hidden = false; $('urlGate').hidden = true; $('eKeepUrls').value = '0'; urlsLoaded = true; }
     },
     afterReset: function () { resetUrlGate(); syncSchedule('e'); eCmdH.value = eCmd.value; }
@@ -532,6 +602,32 @@
     $('eName').value = btn.dataset.name;
     $('eDest').value = btn.dataset.destination || '';
     if ($('eMoveTo')) $('eMoveTo').value = btn.dataset.moveTo || '';
+    var isVideo = btn.dataset.kind === 'video', vopts = {};
+    try { vopts = JSON.parse(btn.dataset.video || '{}'); } catch (e) {}
+    $(isVideo ? 'eKindVideo' : 'eKindReading').checked = true;
+    if (isVideo) {
+      $('eVideoQuality').value = vopts.quality || '1080';
+      $('eVideoPlaylist').checked = vopts.playlist !== false;
+      $('eVideoMode').value = vopts.mode || (vopts.audio_only ? 'audio' : 'both');
+      $('eVideoAudio').value = vopts.audio || 'medium';
+      $('eVideoSponsor').checked = vopts.sponsor_marks !== false;
+      $('eVideoSubLangs').value = vopts.sub_langs || 'en';
+      $('eVideoAutoSubs').checked = !!vopts.auto_subs;
+      $('eVideoSplit').checked = !!vopts.split_chapters;
+      $('eVideoNormalize').checked = !!vopts.normalize;
+      $('eVideoSkipShorts').checked = vopts.skip_shorts !== false;
+      $('eVideoSkipLive').checked = !!vopts.skip_live;
+      $('eVideoMinMinutes').value = vopts.min_minutes || 0;
+      $('eVideoAfterDate').value = vopts.after_date || '';
+      $('eVideoKeepNewest').value = vopts.keep_newest || 0;
+      $('eVideoSubs').checked = !!vopts.subtitles;
+    }
+    var ropts = {};
+    try { ropts = JSON.parse(btn.dataset.reading || '{}'); } catch (e) {}
+    $('eReadingDirection').value = ropts.direction || '';
+    $('eReadingGroups').value = ropts.groups || '';
+    syncKind('e');
+    loadMissingChapters(slug, btn);
     $('eSched').value = btn.dataset.schedule || '';
     $('eModeCron').checked = !!btn.dataset.schedule;
     $('eModeManual').checked = !btn.dataset.schedule;
@@ -775,7 +871,9 @@
       if (arch) archived++; else total++;
       var okQ = !q || b.dataset.name.toLowerCase().indexOf(q) >= 0;
       // Archived tasks only show in the Archived view - never under All or a status.
-      var okF = filter === 'archived' ? arch : (!arch && (filter === 'all' || b.dataset.status === filter));
+      var okF = filter === 'archived' ? arch
+        : filter === 'reading' || filter === 'video' ? (!arch && (b.dataset.kind || 'reading') === filter)
+        : (!arch && (filter === 'all' || b.dataset.status === filter));
       b.hidden = !(okQ && okF);
     });
     var cnt = $('taskCount');
@@ -954,9 +1052,10 @@
   // Drafts (static/forms.js) and command presets (static/cmdpresets.js)
   defaultCreateCmd();
   syncSchedule('c');
+  syncKind('c');
   if (window.ArtForms) ArtForms.attach(fCreate, 'tasks:new', {
-    afterRestore: function () { syncSchedule('c'); cCmdH.value = cCmd.value; },
-    afterReset: function () { syncSchedule('c'); defaultCreateCmd(); }
+    afterRestore: function () { syncSchedule('c'); syncKind('c'); cCmdH.value = cCmd.value; },
+    afterReset: function () { syncSchedule('c'); defaultCreateCmd(); kindChosen = false; syncKind('c'); }
   });
   function lines(t) { return (t || '').split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean); }
   if (window.ArtPresets) {

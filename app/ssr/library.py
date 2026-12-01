@@ -15,13 +15,17 @@ import zipfile
 
 from .common import APP_NAME, CONFIG_FILE, CONFIG_ROOT, TASKS_ROOT, _expand_root, log, read_text, write_text
 from .messages import _add_message
-from .logparse import _long_path, _parse_run
+from .logparse import _long_path, _parse_run, _run_galleries
+from .seriesinfo import _series_details
 
 
 # ── Reading library: ComicInfo.xml in each CBZ + rescan (Kavita) ────────────
 LIBRARY_FILE = os.path.join(CONFIG_ROOT, "library.json")
 # series_names: give chapters of a series their series name ("c001.cbz" -> "Series Name c001.cbz").
-_LIBRARY_DEFAULTS = {"comicinfo": True, "series_names": True, "kavita_url": "", "kavita_key": ""}
+# series_lookup: fill in summary/genres/status from AniList (seriesinfo.py); off by default (asks a website).
+_LIBRARY_DEFAULTS = {"comicinfo": True, "series_names": True, "series_lookup": False, "kavita_url": "", "kavita_key": ""}
+# ComicInfo's "Manga" field: Kavita and other readers open YesAndRightToLeft series right to left.
+_MANGA_FIELD = {"ltr": "No", "rtl": "YesAndRightToLeft"}
 _LANG_CODES = {"english": "en", "japanese": "ja", "chinese": "zh", "korean": "ko", "spanish": "es", "french": "fr",
                "german": "de", "russian": "ru", "portuguese": "pt", "italian": "it", "thai": "th", "vietnamese": "vi"}
 
@@ -45,8 +49,10 @@ def _as_list(v) -> list:
     return [str(x) for x in v] if isinstance(v, (list, tuple)) else [str(v)]
 
 
-def _comicinfo_xml(meta: dict, url: str = "", pages: int = 0) -> str:
-    """Build ComicInfo.xml (read by Kavita, Komga and most comic readers) from gallery-dl's gallery metadata."""
+def _comicinfo_xml(meta: dict, url: str = "", pages: int = 0, direction: str = "", details: dict = None) -> str:
+    """Build ComicInfo.xml (read by Kavita, Komga and most comic readers) from gallery-dl's gallery metadata.
+    direction: the task's reading direction ('ltr' / 'rtl' / ''). details: series details from AniList, if any."""
+    details = details or {}
     from xml.sax.saxutils import escape
     title = str(meta.get("title") or meta.get("title_en") or meta.get("gallery_title") or meta.get("name") or "").strip()
     lang = str(meta.get("lang") or "").strip() or _LANG_CODES.get(str(meta.get("language") or "").lower(), "")
@@ -61,11 +67,15 @@ def _comicinfo_xml(meta: dict, url: str = "", pages: int = 0) -> str:
         ("Penciller", ", ".join(_as_list(meta.get("artist") or meta.get("artists")))),
         ("Teams", ", ".join(_as_list(meta.get("group") or meta.get("groups")))),
         ("Characters", ", ".join(_as_list(meta.get("characters")))),
-        ("Genre", ", ".join(_as_list(meta.get("parody") or meta.get("parodies")))),
+        ("Summary", details.get("summary", "")),
+        ("Genre", ", ".join(_as_list(meta.get("parody") or meta.get("parodies"))) or ", ".join(details.get("genres", []))),
+        # Count = how many chapters the series has in total; only known (and final) once it has finished
+        ("Count", str(details["chapters"]) if details.get("status") == "FINISHED" and details.get("chapters") else ""),
+        ("Manga", _MANGA_FIELD.get(direction, "")),
         ("Tags", ", ".join(_as_list(meta.get("tags")))),
         ("LanguageISO", lang),
         ("PageCount", str(meta.get("count") or pages or "")),
-        ("Web", url),
+        ("Web", ",".join(u for u in (url, details.get("url", "")) if u)),   # Kavita shows each as a link
     ]
     body = "".join(f"  <{k}>{escape(v)}</{k}>\n" for k, v in fields if v)
     return ('<?xml version="1.0" encoding="utf-8"?>\n<ComicInfo xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" '
@@ -137,7 +147,7 @@ def _rename_chapter(archive: str, meta: dict) -> str:
     return ""
 
 
-def _add_comicinfo(task_folder: str) -> dict:
+def _add_comicinfo(task_folder: str, direction: str = "") -> dict:
     """After a run: put ComicInfo.xml into each packed gallery, give chapters their series name (if that setting
     is on), then remove the info.json gallery-dl left behind.
 
@@ -148,7 +158,7 @@ def _add_comicinfo(task_folder: str) -> dict:
     if not run:
         return renamed
     settings = _library_settings()
-    for it in run["items"]:
+    for it in _run_galleries(run):   # one entry per chapter folder for a series link
         folder = it.get("folder")
         if not folder:
             continue
@@ -166,8 +176,10 @@ def _add_comicinfo(task_folder: str) -> dict:
             except ValueError:
                 log.warning("Unreadable info.json in %s", folder)
         if done and settings.get("comicinfo"):
+            series = str(meta.get("manga") or "").strip()
+            details = _series_details(series) if series and settings.get("series_lookup") else {}
             try:
-                _put_comicinfo(archive, _comicinfo_xml(meta, it.get("url") or "", it.get("files") or 0))
+                _put_comicinfo(archive, _comicinfo_xml(meta, it.get("url") or "", it.get("files") or 0, direction, details))
             except (OSError, zipfile.BadZipFile):
                 log.warning("Could not add ComicInfo.xml to %s", archive, exc_info=True)
         new = _rename_chapter(archive, meta) if done and settings.get("series_names") else ""

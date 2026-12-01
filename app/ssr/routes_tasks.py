@@ -25,6 +25,12 @@ from .logparse import (
     LOG_TAIL_LINES, _compact_run, _failed_urls, _flag_value, _parse_run, _recent_files, _split_cmd,
     _strip_flag, _task_destination, _task_progress)
 from .library import THUMBS_DIR, _thumb_key
+from .videotools import (
+    VIDEO_QUALITIES, TASK_VIDEO_DEFAULTS, _clean_video_options, _is_video_url, _video_folder,
+    _video_tools_state)
+from .readingtools import (
+    READING_DEFAULTS, READING_FILE, SERIES_FILE, _clean_reading_options, _missing_chapters, _record_series,
+    _replace_domain, _write_refetch_input)
 from .engine import (
     _ARCHIVED_LOG_RE, _duplicate_note, _invalidate_task_cache, _reschedule_task, _start_task, _stop_task,
     _task_form_settings, _trash_task, _unschedule_task, load_tasks)
@@ -51,6 +57,12 @@ def api_messages_archive():
                 m["archived"] = True
         write_text(_messages_path(), json.dumps(items, indent=1))
     return jsonify({"unread": sum(1 for m in items if not m.get("archived"))})
+
+
+@app.route("/api/url-kind")
+def api_url_kind():
+    """'video' when a link is for a video site (handled by yt-dlp), else 'reading'. Pre-selects the task type."""
+    return jsonify({"kind": "video" if _is_video_url(request.args.get("url", "")) else "reading"})
 
 
 @app.route("/api/site-kinds")
@@ -251,7 +263,9 @@ def tasks():
         return _save_task_form()
     return render_template("tasks.html", tasks=load_tasks(), oauth_sites=OAUTH_SITES, downloads_root=DOWNLOADS_ROOT,
                            task_concurrent_max=engine._task_max_concurrent, new_task_command=NEW_TASK_COMMAND,
-                           show_gdl_options=_task_form_settings()["show_gdl_options"])
+                           show_gdl_options=_task_form_settings()["show_gdl_options"],
+                           video_folder=_expand_root(_video_folder()), video_qualities=VIDEO_QUALITIES,
+                           video_defaults=TASK_VIDEO_DEFAULTS, video_tools=_video_tools_state()["installed"])
 
 
 def _save_task_form():
@@ -285,7 +299,10 @@ def _save_task_form():
         flash("Missing task to edit.", "error")
         return redirect(url_for("tasks"))
 
+    kind = "video" if f.get("kind") == "video" else "reading"
     dest = f.get("destination", "").strip().strip('"').replace("\\", "/")
+    if not dest and kind == "video":   # video & audio tasks have their own default folder (Config > Video & audio)
+        dest = _video_folder()
     if dest:
         if not os.path.isabs(_expand_root(dest)):
             flash("Download folder must be a full path, for example E:/Downloads", "error")
@@ -296,7 +313,7 @@ def _save_task_form():
             flash(f"Can't use download folder '{dest}': {exc}", "error")
             return redirect(back)
 
-    move_to = f.get("move_to", "").strip().strip('"').replace("\\", "/")
+    move_to = f.get("move_to", "").strip().strip('"').replace("\\", "/") if kind == "reading" else ""
     if move_to and not os.path.isabs(_expand_root(move_to)):
         flash("'When finished, move to' must be a full path, for example E:/Finished", "error")
         return redirect(back)
@@ -373,7 +390,12 @@ def _save_task_form():
         if jurls is not None:
             write_text(os.path.join(tf, "urls.txt"), jurls + "\n")
             write_text(os.path.join(tf, "urls_source.txt"), jsource)
-        for fname, value in (("cron.txt", schedule), ("oauth_site.txt", oauth_site), ("move_to.txt", move_to)):
+        video_json = json.dumps(_clean_video_options(f)) if kind == "video" else ""
+        reading = _clean_reading_options(f) if kind != "video" else READING_DEFAULTS
+        reading_json = json.dumps(reading) if reading != READING_DEFAULTS else ""   # no file while unset
+        for fname, value in (("cron.txt", schedule), ("oauth_site.txt", oauth_site), ("move_to.txt", move_to),
+                             ("kind.txt", "video" if kind == "video" else ""), ("video.json", video_json),
+                             (READING_FILE, reading_json)):
             if value:
                 write_text(os.path.join(tf, fname), value)
             elif os.path.exists(os.path.join(tf, fname)):
@@ -425,6 +447,20 @@ def task_action(slug):
             write_text(os.path.join(tf, "retry_urls.txt"), "\n".join(failed) + "\n")
             ok, msg = _start_task(slug, input_file="retry_urls.txt")
             flash(f"Retrying {len(failed)} failed URL(s)." if ok else msg, "success" if ok else "error")
+    elif action == "fetch_missing":   # one series' missing chapters, from the task details
+        series = request.form.get("series", "")
+        try:
+            numbers = [int(n) for n in request.form.get("chapters", "").split(",") if n.strip()]
+        except ValueError:
+            numbers = []
+        input_file = _write_refetch_input(tf, series, numbers)
+        if not input_file:
+            flash("Can't fetch those chapters: run the task once so it learns which link this series comes from.",
+                  "error")
+        else:
+            ok, msg = _start_task(slug, input_file=input_file)
+            flash(f"Fetching {len(numbers)} missing chapter(s) of {series}." if ok else msg,
+                  "success" if ok else "error")
     elif action == "pause":
         paused = os.path.join(tf, "paused")
         if os.path.exists(paused):
@@ -492,7 +528,31 @@ def task_action(slug):
     return redirect(here)
 
 
+@app.route("/tasks/replace-domain", methods=["POST"])
+def replace_domain():
+    """Swap a site's old domain for its new one in every task's links (sites move address often)."""
+    result = _replace_domain(request.form.get("old", ""), request.form.get("new", ""),
+                             force=request.form.get("force") == "1")
+    if result["problem"]:
+        flash(result["problem"], "error")
+    else:
+        _invalidate_task_cache()
+        names = ", ".join(result["tasks"][:5]) + (" …" if len(result["tasks"]) > 5 else "")
+        flash(f"Changed {result['links']} link(s) in {len(result['tasks'])} task(s): {names}.", "success")
+    return redirect(url_for("tasks"))
+
+
 # ── Task APIs ───────────────────────────────────────────────────────────────────
+@app.route("/api/tasks/<slug>/missing-chapters")
+def api_missing_chapters(slug):
+    """Gaps in the chapter numbers of each series this task downloads (see readingtools._missing_chapters)."""
+    tf = os.path.join(TASKS_ROOT, slug)
+    if not is_valid_slug(slug) or not os.path.isdir(tf):
+        return jsonify({"error": "Task not found."}), 404
+    if not os.path.exists(os.path.join(tf, SERIES_FILE)):   # tasks run before this feature: learn from the last run
+        _record_series(tf, _parse_run(tf))
+    return jsonify({"series": _missing_chapters(tf)})
+
 @app.route("/api/tasks")
 def api_tasks():
     """All tasks as JSON for the live task list, with progress and failed-URL counts."""

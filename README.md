@@ -17,8 +17,9 @@ Paste links, press Run, watch it work. Powered by <a href="https://github.com/mi
 ## What is it?
 
 Simple Site Rip is a small program you run on your own PC. It opens in your web browser and lets you
-save the images (and some videos) from galleries, artist pages, image boards and manga/comic sites -
-using the free, open-source downloader **gallery-dl** under the hood, without ever typing a command.
+save the images from galleries, artist pages, image boards and manga/comic sites - and videos and music from
+video sites - using the free, open-source downloaders **gallery-dl** and **yt-dlp** under the hood, without ever
+typing a command.
 
 - **Portable** - one folder. Run it from anywhere, even a USB stick. Nothing is installed on Windows.
 - **One click to start** - double-click `Start Simple Site Rip.bat` and your browser opens.
@@ -32,6 +33,58 @@ using the free, open-source downloader **gallery-dl** under the hood, without ev
 3. **Double-click** `Start Simple Site Rip.bat`. Your browser opens at <http://127.0.0.1:8088>.
 
 New to this? The **[step-by-step setup guide](docs/SETUP-GUIDE.md)** walks through every click, with pictures.
+
+> **Only download Simple Site Rip from `github.com/VCertainty/simple-site-rip`.** Copies on other websites may
+> contain malware.
+
+## Videos and music (optional)
+
+Simple Site Rip can also save videos and audio from video sites: one video, a whole playlist or a channel.
+
+1. Open **Config > Video & audio** and press **Install video tools** (one time, about 135 MB).
+2. Make a **New** task, paste the links and choose **Type: Video & audio**. It's chosen for you when the first
+   link is a video. Pick the quality, what to save (video with sound,
+   video only, or audio only as MP3), the sound level (Low, Medium, High or Lossless), *Whole playlist* or
+   *English subtitles*.
+3. Press **Run**. Videos go into the `videos` folder, one folder per task (you can change it on the same Config tab).
+   Each playlist gets its own folder inside, with a playlist file (`.m3u8`) that VLC opens to play it in order.
+   Run a playlist task again later and it only fetches the new videos.
+   Under *Playlist & channel options* you can skip Shorts and livestreams, short videos or older uploads, and
+   keep only the newest N. Sponsor segments become chapters you can skip (nothing is cut).
+
+**Where the video tools come from.** Simple Site Rip downloads these two free programs for you, only from their
+official pages, and checks every file's checksum. You never need to look for them yourself.
+
+| Program | What it does | Official page |
+|---|---|---|
+| **ffmpeg** | joins picture and sound for HD video, makes MP3s | `github.com/yt-dlp/FFmpeg-Builds` (builds of `ffmpeg.org`) |
+| **deno** | lets some sites (such as YouTube) list their videos | `github.com/denoland/deno` (the `deno.com` project) |
+
+> ⚠️ **Watch out for fake download sites.** If you ever download any of these programs by hand, check that the
+> address bar shows exactly one of the addresses above: `github.com/...`, `ffmpeg.org` or `deno.com`. Search
+> results and ads often lead to look-alike sites with names such as "ffmpeg-free-download" or "deno-installer" on
+> other domains. Those can bundle malware.
+
+Video sites change often, so a site may sometimes stop working until yt-dlp is updated. Simple Site Rip updates it
+by itself at start; you can also update it under **Config > Tool versions**. Some sites only show a video when
+you're logged in. Add a `cookies.txt` to the task for those.
+
+## Right-click "Send to SSR" (Chrome, Edge, Brave)
+
+A small extension in the `browser-extension` folder adds **Send link to SSR Quick Download** to the right-click
+menu, for links, highlighted link text and the page itself. It opens the Quick Download page with the link filled
+in; nothing downloads until you press Download. It's part of Simple Site Rip, not from any extension store.
+
+1. In the `browser-extension` folder, double-click **SSR - Add right-click to Edge.bat** (or the Chrome or Brave
+   one). It opens the browser's Extensions page and copies the folder's path for you.
+2. Follow the 3 steps it shows: turn on **Developer mode**, press **Load unpacked**, then paste the path
+   (Ctrl+V) into the folder window's address bar and press **Select Folder**.
+3. Leave the folder where it is: the browser loads the extension from it.
+
+Browsers don't let any program add an extension by itself (a rule against malware), which is why these few
+clicks are needed once. Developer mode only lets you load extensions you pick yourself.
+Only if Simple Site Rip runs on another computer: open the extension's **Details > Extension options** and enter
+the address you open it with.
 
 ## Screenshots
 
@@ -56,6 +109,8 @@ New to this? The **[step-by-step setup guide](docs/SETUP-GUIDE.md)** walks throu
 - **Live progress** - one line per link: what was saved, skipped or failed, with times, sizes and a progress donut.
 - **Retry failed** - re-run only the links that had errors. **Stop** cleans up half-finished galleries.
 - **Run reports** - when each run started and finished, how many images, total size, speed, and every gallery.
+- **Videos and music** - single videos, whole playlists or channels from video sites, up to the quality you
+  choose, as MP4 (with or without sound) or MP3, into their own folder, with a VLC playlist file per playlist. See [Videos and music](#videos-and-music-optional).
 - **Comic files** - pack each gallery into one `.cbz` (comic reader) or `.zip` file. Chapters are named after
   their series (`Series Name c001.cbz`), even when one task downloads several series.
 - **Split big lists** - share thousands of links over several tasks that download side by side.
@@ -84,7 +139,7 @@ See **[docs/FEATURES.md](docs/FEATURES.md)** for the full guide.
 ## Requirements
 
 - Windows 10 (version 1803 or newer) or Windows 11, 64-bit.
-- About 250 MB of disk space for the program, plus room for your downloads.
+- About 250 MB of disk space for the program (plus about 135 MB if you install the video tools), plus room for your downloads.
 - Internet for downloading (and once for the first-start setup if you use the source code instead of the release).
 
 ## Is it safe? What does it change on my PC?
@@ -145,6 +200,6 @@ common changes, and notes on the Windows-only parts if you want to run it on Lin
 - **Run from source:** clone the repository and double-click `Start Simple Site Rip.bat`. The first start
   downloads a portable Python into `python\` (checksum-verified) and installs `requirements.txt`.
   Or, with your own Python 3.12+: `pip install -r requirements.txt`, then `python start.py`.
-- **Tests:** `pip install -r requirements-dev.txt`, then `python -m pytest`. About 55 tests take a few
+- **Tests:** `pip install -r requirements-dev.txt`, then `python -m pytest`. About 110 tests take a few
   seconds, need no internet and never touch your real tasks or settings.
 - **Build the release zip:** `python\python.exe tools\make-release.py --version X.Y.Z`.

@@ -29,7 +29,7 @@ Stop it with Ctrl+C. To change the port, put a number in `config/port.txt`.
 python -m pip install -r requirements-dev.txt
 python -m pytest
 ```
-About 55 tests, about 3 seconds, no internet needed. They run against a temporary folder, so they never touch
+About 110 tests, about 4 seconds, no internet needed. They run against a temporary folder, so they never touch
 your tasks or settings. What they cover:
 
 | File | Checks |
@@ -110,10 +110,14 @@ change, so search for the `# ──` heading text inside a module.
 |---|---|
 | `common.py` | paths and constants, `read_text` / `write_text`, folder names (`slugify`), `%APPDIR%` portable paths, where each OAuth site's login cache lives |
 | `messages.py` | the bell (`_add_message`) and phone notifications (ntfy / Discord, `_notify`) |
-| `logparse.py` | command-line flag helpers, progress, failed URLs, cleaning up after Stop; **`_parse_run`**: the log becomes the per-gallery timeline (Details and Stats tabs); newest downloaded files |
+| `logparse.py` | command-line flag helpers, progress, failed URLs, cleaning up after Stop; **`_parse_run`**: the log becomes the per-gallery timeline (Details and Stats tabs), and `_run_galleries` gives one entry per chapter folder; newest downloaded files; login problems and unreachable sites in plain words (`_login_problem`, `_login_expiring`, `_site_unreachable`) |
+| `seriesinfo.py` | optional series details (summary, genres, status, chapter count) from AniList, cached in `config/series_details.json` |
 | `library.py` | `ComicInfo.xml` inside each `.cbz`, chapter files named after their series (`_rename_chapter`), cover thumbnails, Kavita rescans, and **Organise & tag** (full tags from the source site, artist sub-folders, optional age rating) |
 | `kavita.py` | one-click install, start/stop and API calls for the optional comic reader |
-| `engine.py` | the task list (`_task_info`, `load_tasks`), run slots, cron schedules (`_cron_trigger`, `_next_run`), log rotation, **`run_task_background`** (the heart of the app), `_start_task` / `_stop_task`, auto-retry, the stall watchdog, the low-disk guard, "When finished, move to", keep-awake, the recycle bin. These all call each other, so they live together |
+| `videotools.py` | video & audio tasks: the one-click ffmpeg + deno install (`_video_tools_install`), the video folder setting, `_is_video_url` (is a link for yt-dlp?), and the gallery-dl/yt-dlp options a video task runs with (`_video_gdl_args`), and the per-playlist run list (`_video_run_input`) |
+| `videofiles.py` | after a video run (`_after_video_run`): keep only the newest N, split audio into tracks by chapter, Jellyfin/Kodi `.nfo` files and posters, VLC `.m3u8` playlists |
+| `readingtools.py` | reading tasks: reading direction and preferred groups (`reading.json`), Replace domain, new-chapter names for alerts, skipping quiet series on scheduled runs, missing chapters and fetching them again |
+| `engine.py` | the task list (`_task_info`, `load_tasks`), run slots (overall and per site), cron schedules (`_cron_trigger`, `_next_run`), log rotation, **`run_task_background`** (the heart of the app), `_start_task` / `_stop_task`, auto-retry, the stall watchdog, the low-disk guard, "When finished, move to", keep-awake, the recycle bin. These all call each other, so they live together |
 | `troubleshoot.py` | the "Download Logs" troubleshooting .zip (logins removed) |
 | `web.py` | the Flask `app`, CSRF, the optional password (`_require_password`, `/login`), Config > UI look (`_ui_css`, with only safe values allowed by `_ui_clean`) |
 | `startup.py` | `_startup()`: clears old locks and registers every background job; "Start with Windows" |
@@ -121,6 +125,12 @@ change, so search for the `# ──` heading text inside a module.
 | `routes_quick.py` | Quick Download (`_quick_command`: the archive, and page names for series chapters) |
 | `routes_logins.py` | importing cookies from Chrome/Edge/Opera/Firefox profiles; OAuth sign-in |
 | `routes_config.py` | the Config page (every tab, About and licence texts), tool/config updates, backup/restore |
+
+Outside `app/`: `browser-extension/` is a Manifest V3 browser extension (Chrome, Edge, Brave) whose right-click
+items open `<SSR address>/quick?url=<link>`, the same page the bookmark button opens. The `SSR - Add right-click
+to <browser>.bat` files call `install-helper.cmd`, which opens the Extensions page and copies the folder path
+(browsers allow no scripted install, so Developer mode + Load unpacked stay manual). It needs no server code,
+and the CSRF check still applies because the page only fills in the link; the user presses Download.
 
 Two rules keep the split working:
 - `engine.py` changes three counters while running (`_task_max_concurrent`, `_tasks_running`,
@@ -144,7 +154,16 @@ tasks/<slug>/
   run_history.jsonl   one line per run;  runs/run-*.json  detailed run reports (last 20)
   lock, pid           while running;  error, last_error.txt  after a failed run
   archived            present = archived (hidden from All, schedule skipped)
-  move_to.txt         "When finished, move to" folder (optional)
+  move_to.txt         "When finished, move to" folder (optional, reading tasks only)
+  kind.txt            "video" for a video & audio task (missing = a reading task)
+  video.json          a video task's options: quality, mode (both / video / audio), audio (sound level), subtitles,
+                      playlist, sponsor marks, split, normalize, skip Shorts/live, min length, after date, keep newest
+  video_run_urls.txt  made at each video run: urls.txt with a per-link folder line before each playlist link
+  playlists.json      made at each video run: each playlist's title, folder and video ids in order
+  reading.json        a reading task's options: direction (ltr / rtl), preferred groups (optional)
+  series_links.json   which link each series folder comes from;  series_activity.json  when each link last brought a chapter
+  run_urls.txt        a scheduled run's URL list without quiet series;  refetch_urls.txt  "Fetch them" for missing chapters
+  scheduled           present = the run about to start was started by its schedule
   retry_urls.txt      links for Retry failed / auto-retry;  auto_retry_count.txt, stall_count.txt  counters
 ```
 A file whose name has no extension (`lock`, `paused`, `archived`, `error`) is an on/off switch: if it exists,
@@ -163,7 +182,10 @@ the switch is on.
    - moves finished items, if "When finished, move to" is set. Chapters keep their `<site>/<series>/` folders
      (`_moved_path()`);
    - asks Kavita to rescan, and plans an auto-retry if URLs failed;
-   - posts messages and notifications.
+   - for reading tasks, records which series brought new chapters (`_record_series`) and names them in the
+     *Finished* notification;
+   - for video tasks, runs `_after_video_run()` (also after a Stop);
+   - posts messages and notifications. An expired login or an unreachable site gets a plain-words message.
 
    After a Stop, a half-written ZIP/CBZ gallery is removed first.
 4. `_parse_run()` turns the log and events into the per-gallery timeline used by the Details and Stats tabs.
@@ -187,13 +209,16 @@ the switch is on.
 | `port.txt` | web port (optional) |
 | `password.txt` | password hash (only when set) |
 | `.secret_key` | signs the sign-in cookie (made automatically) |
-| `task_concurrent_max.txt`, `low_disk_gb.txt` | run limit, free-space limit |
+| `task_concurrent_max.txt`, `task_site_max.txt`, `low_disk_gb.txt` | run limit, per-site run limit (default 2), free-space limit |
+| `series_quiet_months.txt` | scheduled runs skip series with no new chapter for this many months (default 6, 0 = never) |
+| `series_details.json` | cached AniList answers (when `series_lookup` is on) |
 | `auto_retry.json`, `watchdog.json` | retry and stall/resume settings |
 | `task_form.json` | `show_gdl_options`: show the gallery-dl tick boxes on the task forms (off by default) |
 | `notify.json` | ntfy / Discord addresses and events |
 | `messages.json` | the bell |
-| `library.json` | ComicInfo, `series_names` (name chapter files after their series), Kavita, comics folder, and Organise & tag options such as `organise_sources` and `organise_age_rating` |
+| `library.json` | ComicInfo, `series_lookup` (AniList details), `series_names` (name chapter files after their series), Kavita, comics folder, and Organise & tag options such as `organise_sources` and `organise_age_rating` |
 | `organise_state.json` | when Organise & tag last ran, and lookups to retry later |
+| `video.json` | `folder`: where video & audio tasks download (default `%APPDIR%/videos`); `jellyfin_files`: write `.nfo` files and posters |
 | `ui.json`, `ui-background.*`, `ui-panel.*` | Config > UI look and pictures |
 | `site_kinds.json` | which sites are galleries vs. series (for the Common / Advanced options) |
 | `quick/` | Quick Download's log and download archive |
@@ -220,11 +245,73 @@ the switch is on.
   - A comics folder outside `library/` is linked in with a directory junction.
   - Start/Stop only touch the process whose path is this folder's `Kavita.exe`.
 
+## Video & audio tasks
+- A video task is an ordinary gallery-dl run. At run time `run_task_background` adds `_video_gdl_args()`:
+  `extractor.ytdl.enabled=true` hands links gallery-dl has no extractor for to **yt-dlp**, and the task's
+  options become yt-dlp arguments (`_ytdlp_args`). So logs, the archive (re-runs fetch only new videos), Retry
+  failed, schedules and the run report all work unchanged.
+  - The yt-dlp arguments are set for both `extractor.ytdl` and `downloader.ytdl`, because gallery-dl reads them
+    in both places. `--ignore-errors` keeps a playlist going past a broken video, and
+    `--concurrent-fragments 4` (`VIDEO_FRAGMENTS_AT_ONCE`) fetches 4 pieces of a streamed video at once.
+  - The JavaScript runtime path goes in `raw-options` (`js_runtimes`): gallery-dl doesn't translate that option.
+  - Quality uses yt-dlp's format sort (`-S res:1080,vcodec:h264,acodec:aac,ext:mp4:m4a`), so the file is the
+    best resolution up to the cap, preferring H.264 MP4, which every device and media server can play.
+- Files go to `<download folder>/<task name>/<title> [<id>].mp4`. The download folder defaults to the video
+  folder (`config/video.json`), kept apart from reading downloads.
+- **Playlists** get their own folder, `<task name>/<playlist title>/`. gallery-dl hands each playlist video to
+  yt-dlp on its own, so the video no longer knows its playlist. So before the run, `_video_run_input()` asks
+  yt-dlp about each link (a quick flat listing, no download, `_probe_playlist`). For a playlist it writes a
+  `-extractor.ytdl.directory=[...]` line before that link in `video_run_urls.txt` (gallery-dl's input-file
+  syntax: a `-key=value` line applies to the next link only) and keeps the video ids in `playlists.json`.
+  After the run, `_write_vlc_playlists()` writes `<playlist title>.m3u8` (UTF-8 extended M3U, relative paths)
+  listing the files found by their `[id]`, in playlist order. VLC, Jellyfin and most players read it.
+- *Save* (`mode`): `both` = best video + audio joined into MP4; `video` = a video-only stream (`-f bv`, remuxed
+  to MP4); `audio` = MP3. Older `video.json` files with `audio_only: true` load as `audio`. Video uses
+  `-f bv+ba/b` (not `bv*`) so a low-resolution file that already has sound never gets a second sound track.
+- *Sound* (`audio`: low / medium / high / lossless, see `AUDIO_MP3_KBPS` and `AUDIO_VIDEO_KBPS`). Audio only
+  converts to MP3 at 128 / 192 / 320 kbps; `lossless` uses `--audio-format best`, which keeps the site's audio
+  as it is (FLAC/ALAC/WAV are sorted first by `-S acodec`). A video's sound is never converted: low/medium
+  sort `acodec:aac` first (gallery-dl saves MP4 video + non-AAC audio as MKV), then `abr:64` / `abr:160` (the closest stream at or under it), high sorts `abr` (the highest), and lossless
+  sorts `acodec` first and may merge into MKV (`--merge-output-format mp4/mkv`) when MP4 can't hold the audio.
+- **Video tools** (optional, `video-tools/`): ffmpeg from the yt-dlp team's builds and deno from its official
+  release, both from GitHub and SHA-256 checked against the digest GitHub publishes. Only `.exe`/`.dll` files
+  are unpacked. Without them, yt-dlp still works but only gets low-quality single-file formats.
+- `yt-dlp-ejs` (YouTube's challenge solver script, so nothing is fetched at run time) and `curl_cffi` (browser
+  impersonation) are in `requirements.txt`.
+
+## Reading tasks: series tools (`readingtools.py`)
+- **Preferred groups** add `--chapter-filter` with a Python expression on the chapter's `group` (a name or a
+  list, depending on the site); chapters without a group are always kept.
+- **Reading direction** becomes ComicInfo's `Manga` field (`YesAndRightToLeft` / `No`), which Kavita reads.
+- **Series details** (Config > Library, off by default): only the series name is sent to AniList's public API.
+  The answer fills `Summary`, `Genre` (when the site gave none), `Count` (finished series only) and a second `Web` link.
+- **Quiet series**: each run notes per series link the date it last brought a chapter (`series_activity.json`).
+  A run started by its schedule (`scheduled` marker) reads `run_urls.txt` instead, without links quiet for N months.
+  A run started by hand checks every link.
+- **Missing chapters**: chapter numbers are read from file and folder names (`c045`, `Series c045.cbz`) in the
+  download and *move to* folders; gaps between the first and last are listed. *Fetch them* writes
+  `refetch_urls.txt` with per-link lines (`-extractor.chapter-filter="chapter in (45, 46,)"`, which also keeps the
+  preferred groups, and `-extractor.archive=null` so chapters deleted on disk come down again).
+- **Replace domain** first checks that gallery-dl recognises a link on the new domain (`extractor.find`).
+- **Per-site limit**: `_acquire_slot(site)` also waits while `task_site_max` tasks for the same site (the first
+  link's host) are running.
+
+## Video tasks: extra options (`videotools.py`, `videofiles.py`)
+- Filters (skip Shorts / live, minimum length, uploaded after) use gallery-dl's `extractor.ytdl.image-filter`,
+  not yt-dlp's `--match-filter` (which breaks gallery-dl's hand-off). Keep newest N writes only the first N
+  entry links and deletes older files after the run.
+- Sponsor segments: `--sponsorblock-mark all` (chapters only, nothing cut). Tags, cover and chapters are
+  embedded when ffmpeg is installed. Even out volume = ffmpeg `loudnorm` on MP3s.
+- Split into tracks: done by SSR after the run with ffmpeg, because gallery-dl replaces yt-dlp's output names
+  (yt-dlp's own `--split-chapters` would write every track to the same name).
+
 ## HTTP endpoints (all on this PC only)
 | Path | Purpose |
 |---|---|
 | `GET /tasks`, `POST /tasks` | Tasks page; create or edit a task |
-| `POST /tasks/<slug>/action` | run, stop, pause, retry_failed, add_urls, duplicate, delete, clear_logs |
+| `POST /tasks/<slug>/action` | run, stop, pause, retry_failed, fetch_missing, add_urls, duplicate, delete, clear_logs |
+| `POST /tasks/replace-domain` | swap a site's old domain for the new one in every task |
+| `GET /api/tasks/<slug>/missing-chapters` | gaps in each series' chapter numbers |
 | `POST /tasks/bulk` | run, stop, pause, unpause, archive, unarchive, delete for several tasks |
 | `GET /api/tasks`, `/api/queue`, `/api/disk` | status for the live page |
 | `POST /api/tasks/<slug>/archive` | archive / unarchive one task |
@@ -235,6 +322,7 @@ the switch is on.
 | `GET/POST /quick`, `/quick/log`, `/quick/stop`, `/quick/clear`, `/quick/recent` | Quick Download |
 | `GET/POST /config`, `/api/tools/*`, `/api/config/*`, `/config/backup`, `/config/restore` | settings |
 | `GET /api/library/organise/status`, `/api/kavita/status` | reading library progress |
+| `GET /api/url-kind?url=…`, `/api/video-tools/status` | is a link a video (pre-selects the task type); video tools install progress |
 | `GET /api/messages`, `POST /api/messages/archive` | the bell |
 | `/api/oauth/*`, `/api/browser-cookies/*` | logins |
 | `GET /about/licence/<name>` | licence texts on the About tab |

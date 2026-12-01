@@ -51,6 +51,94 @@
     <div class="form-text" id="{{ prefix }}SchedHelp"></div>
   </div>
 {% endmacro %}
+{% macro kind_fields(prefix) %}
+  {# Task type. Video & audio tasks send their links to yt-dlp with the options below (videotools.py). #}
+  <div class="mb-3">
+    <label class="form-label d-block">Type</label>
+    <div class="form-check form-check-inline"><input class="form-check-input" type="radio" name="kind" id="{{ prefix }}KindReading" value="reading" checked>
+      <label class="form-check-label" for="{{ prefix }}KindReading">&#128214; Reading</label>
+      <div class="form-text mt-0">Comics, manga, galleries, pictures.</div></div>
+    <div class="form-check form-check-inline"><input class="form-check-input" type="radio" name="kind" id="{{ prefix }}KindVideo" value="video">
+      <label class="form-check-label" for="{{ prefix }}KindVideo">&#127916; Video &amp; audio</label>
+      <div class="form-text mt-0">Video sites - single videos, playlists or channels.</div></div>
+  </div>
+  <div class="mb-3 video-opts" id="{{ prefix }}VideoOpts" hidden>
+    {% if not video_tools %}<div class="alert alert-warning small py-2">For HD video and MP3 audio, first install the free video tools:
+      <a href="{{ url_for('config_page') }}#tabVideo">Config &gt; Video &amp; audio</a>.</div>{% endif %}
+    <div class="d-flex flex-wrap gap-3 align-items-end">
+      <div><label class="form-label" for="{{ prefix }}VideoQuality">Quality</label>
+        <select id="{{ prefix }}VideoQuality" name="video_quality" class="form-select" style="width:auto">
+          {% for q in video_qualities %}<option value="{{ q }}"{{ ' selected' if q == video_defaults.quality }}>{{ 'Best available' if q == 'best' else 'Up to ' ~ q ~ 'p' }}</option>{% endfor %}
+        </select></div>
+      <div><label class="form-label" for="{{ prefix }}VideoMode">Save</label>
+        <select id="{{ prefix }}VideoMode" name="video_mode" class="form-select" style="width:auto">
+          <option value="both"{{ ' selected' if video_defaults.mode == 'both' }}>Video with sound (MP4)</option>
+          <option value="video"{{ ' selected' if video_defaults.mode == 'video' }}>Video only, no sound (MP4)</option>
+          <option value="audio"{{ ' selected' if video_defaults.mode == 'audio' }}>Audio only (MP3)</option>
+        </select></div>
+      <div id="{{ prefix }}VideoAudioWrap"><label class="form-label" for="{{ prefix }}VideoAudio">Sound</label>
+        <select id="{{ prefix }}VideoAudio" name="video_audio" class="form-select" style="width:auto">
+          {% for lv, label in [('low', 'Low'), ('medium', 'Medium'), ('high', 'High'), ('lossless', 'Lossless (if the site has it)')] %}
+          <option value="{{ lv }}"{{ ' selected' if lv == video_defaults.audio }}>{{ label }}</option>{% endfor %}
+        </select></div>
+      <div class="form-check"><input class="form-check-input" type="checkbox" id="{{ prefix }}VideoPlaylist" name="video_playlist" value="1"{{ ' checked' if video_defaults.playlist }}>
+        <label class="form-check-label" for="{{ prefix }}VideoPlaylist">Whole playlist</label></div>
+      <div class="form-check"><input class="form-check-input" type="checkbox" id="{{ prefix }}VideoSponsor" name="video_sponsor_marks" value="1"{{ ' checked' if video_defaults.sponsor_marks }}>
+        <label class="form-check-label" for="{{ prefix }}VideoSponsor" title="Sponsor reads, intros, outros and 'like and subscribe' parts become chapters, so you can skip them. Nothing is cut.">Mark sponsors as chapters</label></div>
+    </div>
+    <div class="d-flex flex-wrap gap-3 align-items-center mt-2" id="{{ prefix }}VideoSubsRow">
+      <div class="form-check"><input class="form-check-input" type="checkbox" id="{{ prefix }}VideoSubs" name="video_subtitles" value="1">
+        <label class="form-check-label" for="{{ prefix }}VideoSubs">Subtitles</label></div>
+      <div class="d-flex align-items-center gap-1"><label class="small" for="{{ prefix }}VideoSubLangs">languages</label>
+        <input id="{{ prefix }}VideoSubLangs" name="video_sub_langs" class="form-control form-control-sm" style="width:110px" value="{{ video_defaults.sub_langs }}" title="Language codes, comma-separated: en, ja, es, pt-BR"></div>
+      <div class="form-check"><input class="form-check-input" type="checkbox" id="{{ prefix }}VideoAutoSubs" name="video_auto_subs" value="1">
+        <label class="form-check-label" for="{{ prefix }}VideoAutoSubs">include automatic ones</label></div>
+    </div>
+    <div class="d-flex flex-wrap gap-3 align-items-center mt-2" id="{{ prefix }}VideoAudioExtras">
+      <div class="form-check"><input class="form-check-input" type="checkbox" id="{{ prefix }}VideoSplit" name="video_split_chapters" value="1">
+        <label class="form-check-label" for="{{ prefix }}VideoSplit" title="For a full album uploaded as one video: one file per chapter (the whole file is kept too).">Split into tracks by chapter</label></div>
+      <div class="form-check"><input class="form-check-input" type="checkbox" id="{{ prefix }}VideoNormalize" name="video_normalize" value="1">
+        <label class="form-check-label" for="{{ prefix }}VideoNormalize" title="MP3 only: evens out loudness so songs play at a similar volume.">Even out volume</label></div>
+    </div>
+    <details class="mt-2"><summary class="small">Playlist &amp; channel options</summary>
+      <div class="d-flex flex-wrap gap-3 align-items-end mt-2">
+        <div class="form-check"><input class="form-check-input" type="checkbox" id="{{ prefix }}VideoSkipShorts" name="video_skip_shorts" value="1"{{ ' checked' if video_defaults.skip_shorts }}>
+          <label class="form-check-label" for="{{ prefix }}VideoSkipShorts">Skip Shorts</label></div>
+        <div class="form-check"><input class="form-check-input" type="checkbox" id="{{ prefix }}VideoSkipLive" name="video_skip_live" value="1">
+          <label class="form-check-label" for="{{ prefix }}VideoSkipLive">Skip livestreams</label></div>
+        <div><label class="form-label small mb-0" for="{{ prefix }}VideoMinMinutes">Shorter than (min) skipped</label>
+          <input type="number" id="{{ prefix }}VideoMinMinutes" name="video_min_minutes" class="form-control form-control-sm" style="width:90px" min="0" max="600" value="0"></div>
+        <div><label class="form-label small mb-0" for="{{ prefix }}VideoAfterDate">Only uploaded from</label>
+          <input type="date" id="{{ prefix }}VideoAfterDate" name="video_after_date" class="form-control form-control-sm" style="width:auto"></div>
+        <div><label class="form-label small mb-0" for="{{ prefix }}VideoKeepNewest">Keep only the newest (0 = all)</label>
+          <input type="number" id="{{ prefix }}VideoKeepNewest" name="video_keep_newest" class="form-control form-control-sm" style="width:90px" min="0" max="10000" value="0"></div>
+      </div>
+      <div class="form-text">These apply to playlist and channel links; a single video link is always downloaded.
+        Keep only the newest: older videos of that playlist or channel are deleted after each run.</div>
+    </details>
+    <div class="form-text">Whole playlist: a link to a playlist, or a video inside one, downloads every video in it.
+      Sound: audio only saves MP3 at 128 / 192 / 320 kbps; with video it picks the site's sound up to about
+      64 / 160 kbps / its best (AAC, so it stays MP4). Lossless keeps the site's own audio unconverted (true lossless only when the site offers it).
+      Each playlist gets its own folder with a playlist file (.m3u8) that VLC and most players open in order.
+      Files get the video's title, date and picture as tags and cover art.
+      Run the task again later to fetch only the new ones. A video that fails is skipped, not the whole list.</div>
+  </div>
+  {# Reading options (readingtools.py): saved in the task's reading.json #}
+  <details class="mb-3 reading-opts" id="{{ prefix }}ReadingOpts"><summary class="small">Series options</summary>
+    <div class="d-flex flex-wrap gap-3 align-items-end mt-2">
+      <div><label class="form-label small mb-0" for="{{ prefix }}ReadingDirection">Reading direction</label>
+        <select id="{{ prefix }}ReadingDirection" name="reading_direction" class="form-select form-select-sm" style="width:auto">
+          <option value="">Not set</option><option value="rtl">Right to left (manga)</option><option value="ltr">Left to right (comics)</option>
+        </select></div>
+      <div><label class="form-label small mb-0" for="{{ prefix }}ReadingGroups">Preferred groups</label>
+        <input id="{{ prefix }}ReadingGroups" name="reading_groups" class="form-control form-control-sm" style="width:260px"
+          placeholder="Group A, Group B" title="Translation groups, comma-separated"></div>
+    </div>
+    <div class="form-text">Reading direction is written into each chapter so Kavita opens it the right way round
+      (webtoons, read by scrolling, are set in Kavita's reader). Preferred groups: on sites where several groups post the
+      same chapter, only their versions are downloaded; chapters with no group named are always kept.</div>
+  </details>
+{% endmacro %}
 {% block content %}
 <div class="t-shell">
 
@@ -72,6 +160,8 @@
       <button type="button" class="t-filter-chip" data-filter="idle"><span class="t-dot idle-ok"></span>Idle</button>
       <button type="button" class="t-filter-chip" data-filter="paused"><span class="t-dot paused"></span>Paused</button>
       <button type="button" class="t-filter-chip" data-filter="error"><span class="t-dot error"></span>Error</button>
+      <button type="button" class="t-filter-chip" data-filter="reading">&#128214; Reading</button>
+      <button type="button" class="t-filter-chip" data-filter="video">&#127916; Video</button>
       <button type="button" class="t-filter-chip" data-filter="archived"><span class="t-chip-ico"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9"/><path d="M10 13h4"/></svg></span>Archived</button>
       <label class="t-sort"><span>Sort</span><select id="taskSort" class="form-select form-select-sm">
         <option value="name">Name</option><option value="last">Last run</option>
@@ -82,12 +172,12 @@
       {% for t in tasks %}
       <button type="button" class="t-item{{ ' archived' if t.archived else '' }}" data-slug="{{ t.slug }}" data-name="{{ t.name }}" data-status="{{ t.status }}" data-archived="{{ '1' if t.archived else '0' }}"
         data-schedule="{{ t.schedule }}" data-next-run="{{ t.next_run or '' }}" data-last-run="{{ t.last_run }}"
-        data-url-count="{{ t.url_count }}" data-command="{{ t.command }}" data-destination="{{ t.destination }}" data-move-to="{{ t.move_to }}"
+        data-url-count="{{ t.url_count }}" data-command="{{ t.command }}" data-destination="{{ t.destination }}" data-move-to="{{ t.move_to }}" data-kind="{{ t.kind }}" data-video="{{ t.video|tojson|forceescape }}" data-reading="{{ t.reading|tojson|forceescape }}"
         data-has-archive="{{ '1' if t.has_archive else '0' }}" data-has-cookies="{{ '1' if t.has_cookies else '0' }}"
         data-last-error="{{ t.last_error }}" data-timeout="{{ t.timeout }}" data-oauth-site="{{ t.oauth_site }}"
         data-action-url="{{ url_for('task_action', slug=t.slug) }}" data-logs-dl-url="{{ url_for('download_task_logs', slug=t.slug) }}"
         data-urls-api="{{ url_for('task_urls', slug=t.slug) }}" data-history-api="{{ url_for('task_history', slug=t.slug) }}">
-        <span class="t-item-name">{{ t.name }}</span>
+        <span class="t-item-name">{% if t.kind == 'video' %}<span class="t-kind" title="Video &amp; audio task" aria-label="Video &amp; audio task">&#127916;</span> {% endif %}{{ t.name }}</span>
         <span class="t-item-meta">
           <span class="t-dot {{ 'idle-ok' if t.status == 'idle' and t.last_run else t.status }}" data-sstatus></span>
           <span data-stext>{{ t.status }}</span>
@@ -129,6 +219,16 @@
       <div class="t-disk-track"><div class="t-disk-fill" id="diskFill"></div></div>
       <div class="t-disk-sub" id="diskSub">…</div>
     </div>
+    {# Sites move address often: swap the domain in every task's links at once (readingtools._replace_domain) #}
+    <details class="t-disk-box" id="replaceDomainBox"><summary class="t-disk-label">Site moved? Replace domain</summary>
+      <form method="post" action="{{ url_for('replace_domain') }}" class="mt-2">
+        <input name="old" class="form-control form-control-sm mb-1" placeholder="Old domain, e.g. oldsite.com" required>
+        <input name="new" class="form-control form-control-sm mb-1" placeholder="New domain, e.g. newsite.net" required>
+        <div class="form-check small"><input class="form-check-input" type="checkbox" name="force" value="1" id="replaceForce">
+          <label class="form-check-label" for="replaceForce" title="Change the links even if gallery-dl doesn't know the new domain yet">change anyway</label></div>
+        <button type="submit" class="t-btn t-btn-action mt-1">Replace in all tasks</button>
+      </form>
+    </details>
   </aside>
 
   <section class="t-main">
@@ -155,12 +255,14 @@
               <label class="form-label small text-muted mt-2 mb-1" for="cUrlsFile">Or upload a .txt file (up to 10 MB):</label>
               <input type="file" id="cUrlsFile" name="urls_file" class="form-control" accept=".txt,.csv">
             </div>
+            {{ kind_fields('c') }}
             <div class="mb-3">
               <label class="form-label" for="cDest">Download folder <span class="text-muted fw-normal">(optional)</span></label>
-              <input type="text" id="cDest" name="destination" class="form-control" placeholder="{{ downloads_root }}" spellcheck="false" autocomplete="off">
+              <input type="text" id="cDest" name="destination" class="form-control" placeholder="{{ downloads_root }}" spellcheck="false" autocomplete="off"
+                     data-reading="{{ downloads_root }}" data-video="{{ video_folder }}">
               <div class="form-text">Empty = the default folder (shown greyed out in the box).</div>
             </div>
-            <div class="mb-3">
+            <div class="mb-3" id="cMoveWrap">
               <label class="form-label" for="cMoveTo">When finished, move to <span class="text-muted fw-normal">(optional)</span></label>
               <input type="text" id="cMoveTo" name="move_to" class="form-control" placeholder="E:/Finished" value="{{ comics_folder }}" spellcheck="false" autocomplete="off">
               <div class="form-text">Optional. After each run, galleries finished in that run (the .cbz/.zip, or the folder) are moved here, e.g. E:/Finished.</div>
@@ -256,6 +358,11 @@
                     <textarea name="urls" class="form-control" rows="3" spellcheck="false" placeholder="One URL per line. URLs already in this task are skipped."></textarea>
                     <button type="submit" class="t-btn t-btn-action mt-2">Add</button></form>
                 </details>
+                {# Filled by tasks.js from /api/tasks/<slug>/missing-chapters (reading tasks only) #}
+                <details class="t-addurls" id="dMissing" hidden><summary id="dMissingSum">Missing chapters</summary>
+                  <div class="small text-muted mb-1">Gaps in the chapter numbers on disk. Some sites skip numbers on purpose, so check before fetching.</div>
+                  <div id="dMissingList"></div>
+                </details>
               </div>
 
               <div class="t-actions-group"><div class="t-group-label">Task</div>
@@ -326,10 +433,11 @@
                   <label class="form-label small text-muted mt-2 mb-1" for="eUrlsFile">Or upload a .txt file to replace them (up to 10 MB):</label>
                   <input type="file" id="eUrlsFile" name="urls_file" class="form-control" accept=".txt,.csv">
                 </div>
+                {{ kind_fields('e') }}
                 <div class="mb-3"><label class="form-label" for="eDest">Download folder</label>
                   <input type="text" id="eDest" name="destination" class="form-control" placeholder="{{ downloads_root }}" spellcheck="false" autocomplete="off">
                   <div class="form-text">Change it to send future downloads elsewhere. Files already downloaded stay where they are.</div></div>
-                <div class="mb-3"><label class="form-label" for="eMoveTo">When finished, move to</label>
+                <div class="mb-3" id="eMoveWrap"><label class="form-label" for="eMoveTo">When finished, move to</label>
                   <input type="text" id="eMoveTo" name="move_to" class="form-control" placeholder="E:/Finished" spellcheck="false" autocomplete="off">
                   <div class="form-text">Optional. After each run, galleries finished in that run (the .cbz/.zip, or the folder) are moved here, e.g. E:/Finished.</div></div>
                 {{ schedule_fields('e') }}

@@ -396,7 +396,7 @@ def _parse_run(task_folder: str) -> Optional[dict]:
             "errors": len(it["errors"]), "waits": it["waits"],
             "start": it["t0"], "end": t1 if timed else None, "duration": duration,
             "size": size, "pack": pack, "cleaned": bool(d0 and os.path.basename(d0) in cleanup),
-            "_files": it["files"], "_errors": it["errors"],
+            "_files": it["files"], "_errors": it["errors"], "_dirs": it["dirs"],
         })
     total = total or len(items)
     run = {
@@ -476,3 +476,97 @@ def _recent_files(log_path: str, root: str, limit: int = RECENT_ITEMS) -> list:
         if len(out) >= limit:
             break
     return out
+
+
+# ── Login problems in plain words ───────────────────────────────────────────────
+# gallery-dl and yt-dlp report an expired or missing login in technical terms (or as a bare "403 Forbidden").
+# These patterns turn the common cases into one plain sentence with what to do. {0} is the site, when known.
+_FIX_COOKIES = ("log in to {0} in your browser, then import its cookies again (Config > OAuth > Import cookies "
+                "from your browser) or replace this task's cookies.txt")
+_LOGIN_PROBLEMS = [
+    (re.compile(r"cookies: ([\w.-]+)/\S+ expired at", re.I),
+     "Your login for {0} has expired: " + _FIX_COOKIES + "."),
+    (re.compile(r"Sign in to confirm you.re not a bot", re.I),
+     "The video site wants proof you're not a bot: " + _FIX_COOKIES.format("it") + "."),
+    (re.compile(r"Sign in to confirm your age|age.restricted", re.I),
+     "This video is age-restricted and needs a logged-in account: " + _FIX_COOKIES.format("the site") + "."),
+    (re.compile(r"AuthenticationError|Invalid login credentials", re.I),
+     "The site turned down the saved login: check the username and password, or " + _FIX_COOKIES.format("it") + "."),
+    (re.compile(r"AuthRequired|AuthorizationError|credentials required|login required|members.only|"
+                r"available to this channel's members|registered users", re.I),
+     "This needs you to be logged in on the site: " + _FIX_COOKIES.format("it") + "."),
+    (re.compile(r"cloudflare", re.I),
+     "The site is showing a 'checking your browser' page: open it in your browser first, then import its cookies "
+     "(Config > OAuth > Import cookies from your browser)."),
+]
+_LOGIN_EXPIRING = re.compile(r"cookies: ([\w.-]+)/\S+ will expire in less than (\d+) hour", re.I)
+
+
+def _login_problem(log_text: str) -> str:
+    """A plain sentence for the first login problem in a run's error/warning lines, or ''."""
+    lines = [l for l in log_text.splitlines() if re.search(r"\[(error|warning)\]|ERROR:|WARNING:", l)]
+    for pattern, message in _LOGIN_PROBLEMS:
+        for line in lines:
+            m = pattern.search(line)
+            if m:
+                return message.format(m.group(1) if m.groups() else "the site")
+    return ""
+
+
+def _login_expiring(log_text: str) -> str:
+    """A plain warning when gallery-dl says a login cookie expires within a day, or ''."""
+    m = _LOGIN_EXPIRING.search(log_text)
+    if not m:
+        return ""
+    return (f"Your login for {m.group(1)} expires within {m.group(2)} hour(s). To keep this task working, "
+            + _FIX_COOKIES.format(m.group(1)) + " soon.")
+
+
+# A site that can't be found or answers with a "no such site / server down" error has often moved address.
+_UNREACHABLE = re.compile(r"NameResolutionError|getaddrinfo failed|Failed to resolve|Name or service not known|"
+                          r"No address associated|'52[0-3] |'530 |Unsupported URL", re.I)
+_HOST_IN_LINE = re.compile(r"https?://(?:www\.)?([\w.-]+)", re.I)
+
+
+def _site_unreachable(log_text: str) -> str:
+    """A plain hint when a failed run couldn't reach its site (it may have moved to a new domain), or ''."""
+    for line in log_text.splitlines():
+        if re.search(r"\[(error|warning)\]|ERROR:", line) and _UNREACHABLE.search(line):
+            host = _HOST_IN_LINE.search(line)
+            site = host.group(1) if host else "the site"
+            return (f"{site} couldn't be reached. If it's down, try again later. Sites like this often move to a new "
+                    "address: if it has, use Tasks > Replace domain to update every task at once.")
+    return ""
+
+
+def _run_galleries(run: dict) -> list:
+    """The galleries of a parsed run, one per download folder. A series link downloads many chapters, each in its
+    own folder, so it becomes one entry per chapter. A packed chapter (.cbz/.zip) counts as done when its archive
+    exists and no pages are left in its folder (gallery-dl packs a chapter only once it is complete), so one failed
+    chapter doesn't hold back the others. Each entry has the item keys the after-run steps use: folder, pack,
+    status, url, files."""
+    out = []
+    for it in run.get("items", []):
+        dirs = it.get("_dirs") or []
+        if len(dirs) <= 1:
+            out.append(it)
+            continue
+        ext = os.path.splitext((it.get("pack") or {}).get("name") or "")[1]   # ".cbz", ".zip" or "" (plain folders)
+        for d in dirs:
+            files = [f for f in it.get("_files", []) if os.path.dirname(f) == d]
+            entry = {"folder": d, "url": it.get("url"), "files": len(files), "status": it.get("status"), "pack": None}
+            if ext:
+                size = _fsize(d + ext)
+                left = any(os.path.splitext(f)[1].lower() in IMAGE_EXTS for f in _listdir(d))
+                entry["pack"] = {"name": os.path.basename(d) + ext, "size": size if size >= 0 else None, "exists": size >= 0}
+                entry["status"] = "done" if size >= 0 and not left else "failed"
+            out.append(entry)
+    return out
+
+
+def _listdir(folder: str) -> list:
+    """Names in a folder ([] if it is gone)."""
+    try:
+        return os.listdir(_long_path(folder))
+    except OSError:
+        return []

@@ -22,8 +22,11 @@ The **? Tips** switch in the top bar turns those tips on and off.
 | Field | What it does | Example |
 |---|---|---|
 | Task name | Name in the list | `Siterip XYZ Example` |
+| Type | **Reading** (comics, manga, galleries, pictures) or **Video & audio** (video sites). Picked for you from the first link | |
+| Video options | Video & audio tasks only: quality cap (best, or up to 2160p-480p), *Save* (video with sound / video only / audio only MP3), *Sound* (Low / Medium / High / Lossless: MP3 at 128 / 192 / 320 kbps, or with video the site's sound up to about 64 / 160 kbps / its best (AAC, so it stays MP4); Lossless keeps the site's own audio unconverted), *Whole playlist*, *Mark sponsors as chapters*, subtitles (languages, automatic ones), for audio *Split into tracks by chapter* and *Even out volume*; *Playlist & channel options*: skip Shorts / livestreams, skip shorter than N minutes, only uploaded from a date, keep only the newest N | Up to 1080p, video with sound, Medium |
+| Series options | Reading tasks only: *Reading direction* (written into each chapter for Kavita) and *Preferred groups* (on sites where several translation groups post the same chapter, only theirs are downloaded) | Right to left, `Group A` |
 | URLs | One link per line, as many as you like (or upload a .txt, up to 10 MB) | `https://example.com/gallery/12345` |
-| Download folder | Where this task saves; empty = the default `downloads` folder | `E:/Downloads/Art` |
+| Download folder | Where this task saves; empty = the default folder: `downloads` for reading, `videos` for video & audio | `E:/Downloads/Art` |
 | When finished, move to | After each run, galleries finished in that run (the `.cbz`/`.zip` or the folder) move here. Chapters of a series keep their `<site>/<series>/` folders; single galleries go into the top folder | `E:/Comics` |
 | Split into tasks | Shares a big list over N tasks that run side by side (new tasks only) | `8` |
 | Schedule | *Run once / on demand* or *Recurring*: a 24-hour time, day boxes (M T W T F S S) and Daily / Weekly / Monthly. Monthly runs on the first ticked weekday of each month. *Custom* takes a cron schedule | `15:00`, tick S, Monthly = the first Sunday of each month at 3 pm |
@@ -37,6 +40,16 @@ The **? Tips** switch in the top bar turns those tips on and off.
   in that order (`--chapter-range 1-25 -o chapter-reverse=false`); *Newest 25* turns the list round first (`-o chapter-reverse=true`).
   On profiles and feeds, which list newest first, *Newest 25* takes the 25 newest posts (`--post-range 1-25`).
 - New tasks start with `--download-archive archive.sqlite`, so later runs skip what was already downloaded.
+- **Video & audio tasks** save MP4 files (with or without sound) or MP3 files into `<download folder>/<task name>/`.
+  A playlist or channel link downloads every video into its own subfolder with a `.m3u8` playlist file (VLC
+  plays it in order); run it again later to fetch only new ones. A broken video is
+  skipped rather than stopping the list. The task list's *Reading* / *Video* chips show one kind at a time.
+- **Site moved?** The box under the disk meter replaces a site's old domain with its new one in every task.
+  It checks first that gallery-dl knows the new domain (tick *change anyway* to skip that). When a run fails
+  because a site can't be reached, the error says so and points here.
+- **Missing chapters** (task Details, reading tasks): gaps in a series' chapter numbers, with *Fetch them* to
+  download just those again. Some sites skip numbers on purpose, so it's a hint.
+- **New-chapter alerts:** the *Finished* notification names the new chapters per series.
 - **Duplicate check:** when you save a task, you're told if any of its URLs are already in another task.
 - **Drafts:** anything you type, tick or attach (even a URL file) is kept when you visit another page and come back.
 - **Reset** puts the whole form back to a clean slate.
@@ -64,6 +77,10 @@ The **? Tips** switch in the top bar turns those tips on and off.
 - **Retry failed** runs the same command with only the links that had errors in the last run.
 
 ### Long runs without babysitting (Config → Task Scheduler)
+- **Of those, from the same site** - how many tasks for one site may run at once (default 2), so a site
+  doesn't slow you down or block you. Raise it if you like.
+- **Skip quiet series after (months)** - scheduled runs skip series with no new chapter for that long
+  (default 6, 0 = never). Running a task by hand still checks every series.
 - **Auto-retry failed links** - after a run with errors, only the failed links run again after a wait
   (default: 2 times, 10 minutes apart). 0 turns it off.
 - **Restart stuck tasks** - a running task that writes nothing to its log for N minutes (default 15) is stopped
@@ -76,12 +93,17 @@ The **? Tips** switch in the top bar turns those tips on and off.
 ## Quick Download
 Download a single link right now with the global settings, no task needed. Shows a live log and recent files.
 - It keeps its own download archive (`config/quick/archive.sqlite`), so a link already downloaded is skipped.
+- A video link goes to the video folder (`videos/Quick downloads/`) with the default video options.
 - Chapters of a series are saved as loose pages in one folder per series, named
   `Series Chapter 1 Page 1.jpg`, so every chapter sorts in order in the same folder. Other links keep
   gallery-dl's usual names.
 
 **Send pages here in one tap** (bottom of the page):
 - **Computer:** drag the *Send to Simple Site Rip* button to the bookmarks bar; click it on any gallery page.
+- **Right-click (Chrome, Edge, Brave):** the extension in `browser-extension/` adds *Send link / highlighted link /
+  this page to SSR Quick Download* to the right-click menu. Highlighted text without `https://` gets it added.
+  Install: double-click *SSR - Add right-click to Edge / Chrome / Brave.bat* in that folder; it opens the
+  Extensions page, copies the folder path and shows the 3 clicks left (Developer mode, Load unpacked, paste).
 - **iPhone / iPad:** a two-step Shortcut (shown on the page) adds *Simple Site Rip* to the Share Sheet.
 - A link arriving this way can be downloaded now **or added to a task** you pick from a list.
 
@@ -91,7 +113,8 @@ each gallery saved today (packed `.cbz`/`.zip`), and a table of every run with l
 
 ## Messages (the bell)
 - The bell in the top bar counts new messages: tasks finished or failed, everything done, low-disk stops,
-  skipped schedules, auto-retries, stuck-task restarts, moved downloads, resumed tasks.
+  skipped schedules, auto-retries, stuck-task restarts, moved downloads, resumed tasks, and logins that have
+  expired or expire soon (in plain words, with what to do) or a site that can't be reached.
 - **Archive** one message or **Archive all**; the *Archived* tab keeps them for 30 days. The list is shared by all
   your devices.
 - Warnings and errors also show in a **bar under the top bar** until you archive them (**✕**) or open them (**View**).
@@ -111,7 +134,8 @@ each gallery saved today (packed `.cbz`/`.zip`), and a table of every run with l
 - **Library** - add `ComicInfo.xml` to each new `.cbz`/`.zip` (on by default; chapters also get their series and
   chapter number); name chapter files after their series, `Series Name c001.cbz` instead of `c001.cbz` (on by
   default, manga sites only); Kavita address + API key so Kavita
-  rescans after each run; *Add ComicInfo.xml to existing files* in a folder (details from the file names).
+  rescans after each run; *Look up series details* (summary, genres, status from AniList; only the series name is
+  sent); *Add ComicInfo.xml to existing files* in a folder (details from the file names).
 - **Organise & tag** - full tags, characters, parody, group and artist from the source site into each file's
   `ComicInfo.xml`, and artist sub-folders; automatic (every 10 min for new files, weekly full check) or *Organise & tag now*.
   Files from other sites (e.g. series chapters) are left where they are. Optional age rating per source

@@ -1,0 +1,19 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Send to Simple Site Rip - options</title>
+  <style>
+    body { font: 14px system-ui, sans-serif; margin: 16px; min-width: 360px; }
+    input { width: 100%; padding: 6px; box-sizing: border-box; margin: 6px 0; }
+    .hint { color: #666; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <label for="address"><b>Simple Site Rip address</b></label>
+  <input id="address" type="url" placeholder="http://127.0.0.1:8088">
+  <div class="hint">The address you open Simple Site Rip with. Leave the default if it runs on this PC.</div>
+  <p><button id="save">Save</button> <span id="status"></span></p>
+  <script src="options.js"></script>
+</body>
+</html>
