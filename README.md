@@ -41,7 +41,7 @@ New to this? The **[step-by-step setup guide](docs/SETUP-GUIDE.md)** walks throu
 
 Simple Site Rip can also save videos and audio from video sites: one video, a whole playlist or a channel.
 
-1. Open **Config > Video & audio** and press **Install video tools** (one time, about 135 MB).
+1. Open **Config > Video & audio** and press **Install video tools** (one time: about 135 MB to download, 305 MB on disk).
 2. Make a **New** task, paste the links and choose **Type: Video & audio**. It's chosen for you when the first
    link is a video. Pick the quality, what to save (video with sound,
    video only, or audio only as MP3), the sound level (Low, Medium, High or Lossless), *Whole playlist* or
@@ -139,7 +139,16 @@ See **[docs/FEATURES.md](docs/FEATURES.md)** for the full guide.
 ## Requirements
 
 - Windows 10 (version 1803 or newer) or Windows 11, 64-bit.
-- About 250 MB of disk space for the program (plus about 135 MB if you install the video tools), plus room for your downloads.
+- Disk space, plus room for your downloads. The zip has everything needed to start; the other two are optional
+  one-click installs:
+
+  | Part | Needed? | Download | On disk |
+  |---|---|---|---|
+  | Simple Site Rip (the zip) | Yes | 30 MB | about 115 MB |
+  | Video tools (ffmpeg + deno) | Only for HD video and MP3 audio | about 135 MB | about 305 MB |
+  | Kavita (comic reader) | Only to read on your phone | about 120 MB | about 265 MB, plus its library data |
+
+  Everything together: about 285 MB to download and 0.7 GB on disk.
 - Internet for downloading (and once for the first-start setup if you use the source code instead of the release).
 
 ## Is it safe? What does it change on my PC?

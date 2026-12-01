@@ -158,7 +158,7 @@ GPL-3.0). Simple Site Rip can install and set it up for you:
 
 1. Config → **Library** → *Kavita reader*: choose a Kavita **username** and **password**, keep or change the
    **comics folder** (default `%APPDIR%/library/Comics`, inside the program folder), press **Install Kavita**.
-2. It downloads Kavita's official release (about 120 MB, checksum-checked), unpacks it into the `kavita` folder,
+2. It downloads Kavita's official release (about 120 MB, about 265 MB once unpacked, checksum-checked), unpacks it into the `kavita` folder,
    picks a free port, creates your account and a *Comics* library, and switches on `ComicInfo.xml` + rescans.
    Nothing is installed on Windows; the folder stays portable.
 3. **Open Kavita** and sign in. New tasks move finished downloads to the comics folder, and Kavita shows them
