@@ -54,3 +54,29 @@ def test_ui_clean_rejects_values_that_could_break_out_of_css():
     assert s["scale"] == 140   # clamped
     ok = web._ui_clean({"text_on": "1", "text": "#AABBCC", "font": "Arial"})
     assert ok == {"text": "#aabbcc", "font": "Arial"}
+
+
+def test_log_keeps_one_progress_line_per_percent(tmp_path):
+    """yt-dlp's many progress reports become one log line per whole percent; the latest is saved for the
+    Details tab while the file downloads, and removed when the next line (the finished file) comes."""
+    import io
+    lines = ["[progress] 0% 1.00MB of 100.00MB at 2.00MB/s", "[progress] 0% 1.50MB of 100.00MB at 2.00MB/s",
+             "[progress] 1% 1.10MB of 100.00MB at 2.00MB/s", "[progress] -% 1.80MB at 2.00MB/s",
+             "[progress] 1% 1.90MB of 100.00MB at 2.00MB/s",
+             "[progress] 2% 2.00MB of 100.00MB at 2.00MB/s"]
+    seen = []
+
+    class Watch(io.BytesIO):
+        """A stream that records the saved progress before handing out the line after the last progress one."""
+        def readline(self, *a):
+            line = super().readline(*a)
+            if line.startswith(b"E:/"):
+                seen.append(logparse._download_progress(str(tmp_path)))
+            return line
+
+    stream = Watch(("\n".join(lines) + "\nE:/videos/a.mp4\n").encode())
+    log = io.StringIO()
+    logparse._pump_output(stream, log, str(tmp_path / "run_events.jsonl"))
+    assert [l for l in log.getvalue().splitlines() if l.startswith("[progress]")] == [lines[0], lines[2], lines[5]]
+    assert seen == [{"pct": 2, "detail": "2.00MB of 100.00MB at 2.00MB/s"}]
+    assert logparse._download_progress(str(tmp_path)) is None     # gone once the file is done

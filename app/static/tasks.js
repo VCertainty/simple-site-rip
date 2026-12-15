@@ -311,9 +311,22 @@
             if (slug !== selSlug) return;
             if (lastRunSlug !== slug) { ckOpen = {}; ckCache = {}; ckShowAll = false; lastRunSlug = slug; }
             renderRun(d.run || null);
+            renderDownload(d.download || null);
         }).catch(function () { runFetching = false; });
     }
     var lastRunSlug = null;
+
+    /** "Downloading now" bar under the donut: percent of the video file downloading right now (hidden otherwise). */
+    function renderDownload(dl) {
+        var card = $('dlCard');
+        card.hidden = !dl;
+        if (!dl) return;
+        var pct = Math.max(0, Math.min(100, dl.pct | 0));
+        $('dlPct').textContent = pct + '%';
+        $('dlBar').firstElementChild.style.width = pct + '%';
+        $('dlBar').setAttribute('aria-valuenow', pct);
+        $('dlDetail').textContent = dl.detail || '';
+    }
 
     /* ── Stats tab: detailed report per run ────────────────────────────── */
     var statsRuns = [], statsFilter = 'all';
@@ -993,6 +1006,27 @@
     logLive = !logLive;
     this.textContent = logLive ? 'Pause refresh' : 'Resume refresh';
     if (activeTab === 'logs' && selSlug) startLog();
+  });
+  $('bLogCopy').addEventListener('click', function () {
+    var btn = this, text = (logBuffer || '').replace(/\x1b\[[0-9;]*m/g, '');   // without the colour codes
+    function done(ok) {
+      btn.innerHTML = ok ? '&#10003;' : '&#10005;';
+      btn.title = ok ? 'Copied' : 'Could not copy';
+      setTimeout(function () { btn.innerHTML = '&#128203;'; btn.title = 'Copy the log text'; }, 1500);
+    }
+    // navigator.clipboard only works on https or localhost; over plain http (e.g. from a phone on the home network)
+    // fall back to the older select-and-copy way.
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); });
+      return;
+    }
+    var ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) {}
+    ta.remove();
+    done(ok);
   });
   logBox.addEventListener('scroll', function () { autoScroll = logBox.scrollTop + logBox.clientHeight >= logBox.scrollHeight - 10; });
   bRecentRefresh.addEventListener('click', function () { loadRecent(true); });

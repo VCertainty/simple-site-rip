@@ -22,7 +22,7 @@ from .common import (
     slugify, write_text)
 from .messages import _MESSAGES_LOCK, _load_messages, _messages_path
 from .logparse import (
-    LOG_TAIL_LINES, _compact_run, _failed_urls, _flag_value, _parse_run, _recent_files, _split_cmd,
+    LOG_TAIL_LINES, _compact_run, _download_progress, _failed_urls, _flag_value, _parse_run, _recent_files, _split_cmd,
     _strip_flag, _task_destination, _task_progress)
 from .library import THUMBS_DIR, _thumb_key
 from .videotools import (
@@ -144,10 +144,11 @@ def task_media(slug, subpath):
 
 @app.route("/tasks/<slug>/run")
 def task_run(slug):
-    """The latest run as a per-gallery timeline (Details tab)."""
+    """The latest run as a per-gallery timeline (Details tab), plus the percent of the file downloading now."""
     if not is_valid_slug(slug) or not os.path.isdir(os.path.join(TASKS_ROOT, slug)):
         return jsonify({"error": "Task not found"}), 404
-    return jsonify({"run": _compact_run(_parse_run(os.path.join(TASKS_ROOT, slug)))})
+    tf = os.path.join(TASKS_ROOT, slug)
+    return jsonify({"run": _compact_run(_parse_run(tf)), "download": _download_progress(tf)})
 
 
 @app.route("/tasks/<slug>/run/item/<int:i>")
@@ -476,7 +477,10 @@ def task_action(slug):
             new_name, n = f"{base} {n}", n + 1
         nf = os.path.join(TASKS_ROOT, slugify(new_name))
         os.makedirs(nf)
-        for fname in ("urls.txt", "urls_source.txt", "command.txt", "cron.txt", "cookies.txt", "oauth_site.txt", "timeout.txt"):
+        # Every settings file the task form saves (see the save loop above), or the copy silently loses them:
+        # without kind.txt + video.json a video task turns into a gallery-dl task ("Unsupported URL").
+        for fname in ("urls.txt", "urls_source.txt", "command.txt", "cron.txt", "cookies.txt", "oauth_site.txt",
+                      "timeout.txt", "move_to.txt", "kind.txt", "video.json", READING_FILE):
             if os.path.exists(os.path.join(tf, fname)):
                 shutil.copy2(os.path.join(tf, fname), os.path.join(nf, fname))
         write_text(os.path.join(nf, "name.txt"), new_name)

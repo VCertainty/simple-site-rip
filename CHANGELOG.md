@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+- **Download progress for video tasks:** the log shows one `[progress] 42% …` line per whole percent (size and
+  speed included), and the Details tab shows a *Downloading now* bar under the donut while a file downloads.
+- **Copy the log:** a copy button next to *Pause refresh* on the Logs tab (also works over plain http).
+- Fixed: *Update yt-dlp* now also updates its YouTube challenge solver (yt-dlp-ejs). A newer yt-dlp rejects
+  the older solver, so most YouTube formats went missing ("n challenge solving failed").
+- Fixed: *Duplicate* lost a task's type and settings: a copied video task ran as a plain gallery-dl task
+  ("Unsupported URL"), and reading direction and the "move to" folder were dropped.
+
 ## 1.6.0
 - **Video & audio tasks.** A task now has a type: *Reading* (as before) or *Video & audio*, picked for you from
   the first link. Video tasks save from video sites through yt-dlp: single videos, **whole playlists** and

@@ -44,6 +44,21 @@ def test_password_protects_pages_but_not_healthz(client):
         os.remove(web.PASSWORD_FILE)
 
 
+@pytest.mark.parametrize("pkg, expected", [("yt-dlp", ["yt-dlp", "yt-dlp-ejs"]), ("gallery-dl", ["gallery-dl"])])
+def test_tool_update_keeps_youtube_solver_in_step(client, monkeypatch, pkg, expected):
+    """Updating yt-dlp also updates yt-dlp-ejs: a new yt-dlp rejects an older solver and loses YouTube formats."""
+    from ssr import routes_config
+    calls = []
+    monkeypatch.setattr(routes_config.subprocess, "run",
+                        lambda cmd, **kw: calls.append(cmd) or type("R", (), {"returncode": 0})())
+    web.app.config["WTF_CSRF_ENABLED"] = False
+    try:
+        assert client.post("/api/tools/update", json={"package": pkg}).status_code == 200
+    finally:
+        web.app.config["WTF_CSRF_ENABLED"] = True
+    assert calls[0][-len(expected):] == expected and calls[0][-len(expected) - 1] == "-q"
+
+
 def test_login_never_redirects_to_another_site(client):
     common.write_text(web.PASSWORD_FILE, generate_password_hash("secret"))
     try:

@@ -333,6 +333,12 @@
                 <ul class="donut-legend" id="donutLegend"></ul>
                 <div class="donut-note" id="donutNote"></div>
               </div>
+              {# Filled by tasks.js from /tasks/<slug>/run's "download" (video tasks, while a file downloads) #}
+              <div class="dl-card" id="dlCard" hidden>
+                <div class="dl-hd"><span class="donut-title mb-0">Downloading now</span><span class="dl-pct" id="dlPct">0%</span></div>
+                <div class="dl-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="dlBar"><i></i></div>
+                <div class="dl-detail" id="dlDetail"></div>
+              </div>
             </aside>
             <div class="d-main">
               <section class="ck" id="ck" aria-live="polite">
@@ -401,7 +407,10 @@
           <div id="logBox" class="log-box"><span class="text-muted">Loading…</span></div>
           <div class="d-flex align-items-center justify-content-between mt-2 gap-2">
             <small class="text-muted" id="logStatusText">Live · last 500 lines shown</small>
-            <button type="button" id="bLogToggle" class="btn btn-sm btn-neutral">Pause refresh</button>
+            <div class="d-flex gap-2">
+              <button type="button" id="bLogCopy" class="btn btn-sm btn-neutral" title="Copy the log text" aria-label="Copy the log text">&#128203;</button>
+              <button type="button" id="bLogToggle" class="btn btn-sm btn-neutral">Pause refresh</button>
+            </div>
           </div>
         </div>
 

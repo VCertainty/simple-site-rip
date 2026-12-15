@@ -200,3 +200,10 @@ def test_reading_task_has_no_video_files(client):
     finally:
         shutil.rmtree(tf, ignore_errors=True)
         engine._invalidate_task_cache()
+
+
+def test_video_tasks_print_download_progress(tmp_path):
+    """A video task's gallery-dl gets the custom output mode that prints '[progress] N% ...' lines."""
+    (tmp_path / "name.txt").write_text("My task", encoding="utf-8")
+    args = vt._video_gdl_args(str(tmp_path))
+    assert "output.mode=" + json.dumps(vt.PROGRESS_OUTPUT) in args and "output.shorten=false" in args

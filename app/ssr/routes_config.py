@@ -364,7 +364,10 @@ def api_tools_update():
     pkg = (request.get_json(silent=True) or {}).get("package", "")
     if pkg not in ("gallery-dl", "yt-dlp"):
         return jsonify({"error": "Unknown package"}), 400
-    r = subprocess.run([sys.executable, "-m", "pip", "install", "--upgrade", "--no-warn-script-location", "-q", pkg],
+    # yt-dlp only accepts the matching version of its YouTube challenge solver (yt-dlp-ejs), so they update
+    # together; a new yt-dlp with the old solver loses most YouTube formats ("n challenge solving failed").
+    pkgs = [pkg, "yt-dlp-ejs"] if pkg == "yt-dlp" else [pkg]
+    r = subprocess.run([sys.executable, "-m", "pip", "install", "--upgrade", "--no-warn-script-location", "-q", *pkgs],
                        capture_output=True, text=True, timeout=300, creationflags=CREATE_NO_WINDOW)
     if r.returncode != 0:
         return jsonify({"error": (r.stderr or r.stdout).strip()[-400:]}), 500

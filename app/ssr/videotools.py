@@ -236,12 +236,25 @@ def _ytdlp_raw_options() -> dict:
     return raw
 
 
+# gallery-dl's output when it runs behind a pipe (as in SSR) drops download progress. This "custom" output
+# mode prints the same skip ("# path") and done ("path") lines as the pipe mode, plus a "[progress] 42% ..."
+# line each time yt-dlp reports progress. {0} = bytes so far, {1} = speed, {2} = total size, {3} = percent.
+# Progress without a known total ("progress") has no percentage: it gets a "-%" line that the log reader drops.
+# (It can't be "": gallery-dl then falls back to a terminal-style line without a line ending.)
+# logparse._pump_output keeps one progress line per whole percent and drops the rest.
+PROGRESS_OUTPUT = {"start": "", "skip": "# {}\n", "success": "{}\n", "progress": "[progress] -% {0}B at {1}B/s\n",
+                   "progress-total": "[progress] {3}% {0}B of {2}B at {1}B/s\n"}
+
+
 def _video_gdl_args(task_folder: str) -> list:
     """gallery-dl options added to a video task's command at run time. Kept out of command.txt so changing
     a task's options needs no command edit."""
     opts = _task_video_options(task_folder)
     opts["jellyfin"] = bool(_video_settings().get("jellyfin_files"))   # a setting for the whole video folder
-    return _video_gdl_args_for(opts, _task_dir_name(task_folder))
+    # Progress lines only for tasks: their log goes through _pump_output's 1% filter, Quick Download's doesn't.
+    # shorten=false: with shortening on, the custom mode cuts paths to the (unknown, 80-column) terminal width.
+    progress = ["-o", "output.mode=" + json.dumps(PROGRESS_OUTPUT), "-o", "output.shorten=false"]
+    return _video_gdl_args_for(opts, _task_dir_name(task_folder)) + progress
 
 
 def _video_gdl_args_for(opts: dict, dir_name: str) -> list:

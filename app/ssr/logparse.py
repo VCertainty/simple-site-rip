@@ -217,18 +217,58 @@ _EVENT_RE = re.compile(r'\[error\]|\[warning\]|429 Too Many|Waiting for|Simple S
 _RUN_CACHE: dict = {}
 
 
+DOWNLOAD_PROGRESS_FILE = "download_progress.json"   # in a task folder while a video downloads: latest percent
+_DL_PROGRESS_RE = re.compile(r'^\[progress\] (\d+|-)% (.*)$')   # written by videotools.PROGRESS_OUTPUT
+
+
+def _download_progress(task_folder: str) -> Optional[dict]:
+    """{'pct', 'detail'} of the file downloading now (video tasks), or None when nothing is downloading."""
+    try:
+        with open(os.path.join(task_folder, DOWNLOAD_PROGRESS_FILE), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
 def _pump_output(stream, logf, events_path: str) -> None:
-    """Copy gallery-dl's output into logs.txt and note the time each URL/file/error appeared."""
+    """Copy gallery-dl's output into logs.txt and note the time each URL/file/error appeared.
+    Download progress lines are kept only when the whole percent changes (yt-dlp reports many times a
+    second), and the latest one is saved to DOWNLOAD_PROGRESS_FILE for the Details tab."""
+    progress_path = os.path.join(os.path.dirname(events_path), DOWNLOAD_PROGRESS_FILE)
+    last_pct = None
+    _remove_quietly(progress_path)   # left over if SSR itself was closed mid-download
     with open(events_path, "w", encoding="utf-8") as ev:
         ev.write(json.dumps({"t": round(time.time(), 2), "l": "__start__"}) + "\n")
         for raw in iter(stream.readline, b""):
             line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
+            pm = _DL_PROGRESS_RE.match(line)
+            if pm and pm.group(1) == "-":   # size unknown, so no percent to track: keep it out of the log
+                continue
+            if pm:
+                pct = int(pm.group(1))
+                if pct == last_pct:
+                    continue
+                last_pct = pct   # also catches the drop back to 0% when the audio part starts after the video
+                with open(progress_path, "w", encoding="utf-8") as pf:
+                    json.dump({"pct": pct, "detail": pm.group(2)}, pf)
+            elif last_pct is not None:   # any other line: that file is done (or failed), so the bar goes away
+                last_pct = None
+                _remove_quietly(progress_path)
             logf.write(line + "\n")
             logf.flush()
             clean = _ANSI_RE.sub("", line).strip()
             if clean and (_PROGRESS_RE.match(clean) or _PATH_LINE_RE.match(clean) or _EVENT_RE.search(clean)):
                 ev.write(json.dumps({"t": round(time.time(), 2), "l": clean}) + "\n")
                 ev.flush()
+    _remove_quietly(progress_path)   # run over (finished, stopped or killed): no file is downloading
+
+
+def _remove_quietly(path: str) -> None:
+    """Delete a file if it is there."""
+    try:
+        os.remove(path)
+    except OSError:
+        pass
 
 
 def _item_name(d: str) -> str:

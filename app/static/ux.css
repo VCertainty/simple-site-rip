@@ -241,6 +241,13 @@ body { font-size: 1rem; padding-top: var(--nav-h, 66px) !important; }
 .donut-legend .cnt { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
 .donut-legend .pct { color: var(--text-muted); font-size: 0.85rem; text-align: right; font-variant-numeric: tabular-nums; }
 .donut-note { color: var(--text-muted); font-size: 0.85rem; margin-top: 0.6rem; }
+/* "Downloading now" bar under the donut (video tasks): percent of the file downloading right now */
+.dl-card { border: 1px solid var(--border-input); border-radius: 14px; background: var(--bg-secondary); padding: 0.9rem 1.2rem; margin-top: 0.8rem; }
+.dl-hd { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 0.5rem; }
+.dl-pct { font-size: 1.4rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text-primary); }
+.dl-bar { height: 10px; border-radius: 5px; overflow: hidden; background: var(--border-input); }
+.dl-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #f97316, #fb923c); transition: width .6s ease; }
+.dl-detail { color: var(--text-muted); font-size: 0.85rem; margin-top: 0.45rem; font-variant-numeric: tabular-nums; }
 
 /* ── Run tracker (Details) ─────────────────────────────────────────── */
 .ck { border: 1px solid var(--border-input); border-radius: 14px; overflow: hidden; background: var(--bg-secondary); margin-bottom: 1.6rem; }
