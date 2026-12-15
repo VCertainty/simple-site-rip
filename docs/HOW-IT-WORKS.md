@@ -86,7 +86,7 @@ is an example.
 ## Pieces
 - **`start.py`** sets environment variables so everything stays inside the folder (`CONFIG_DIR`, `TASKS_DIR`,
   `DOWNLOADS_DIR`, caches). It also writes a first config, rewrites stored paths for the current location,
-  updates gallery-dl / yt-dlp when online, then serves the app with **waitress** on `127.0.0.1:<port>`.
+  updates gallery-dl / yt-dlp (and yt-dlp's YouTube solver `yt-dlp-ejs`) when online, then serves the app with **waitress** on `127.0.0.1:<port>`.
 - **`app/app.py`** is the entry point (a few lines): it builds the app from `app/ssr/`, registers the pages
   and starts the background jobs. `start.py` does `from app import app`.
 - **`app/ssr/`** is the server itself: pages, the task runner, schedules, the reading library and settings.
@@ -176,6 +176,7 @@ tasks/<slug>/
                       playlist, sponsor marks, split, normalize, skip Shorts/live, min length, after date, keep newest
   video_run_urls.txt  made at each video run: urls.txt with a per-link folder line before each playlist link
   playlists.json      made at each video run: each playlist's title, folder and video ids in order
+  download_progress.json  while a video file downloads: its latest percent (removed when the file is done)
   reading.json        a reading task's options: direction (ltr / rtl), preferred groups (optional)
   series_links.json   which link each series folder comes from;  series_activity.json  when each link last brought a chapter
   run_urls.txt        a scheduled run's URL list without quiet series;  refetch_urls.txt  "Fetch them" for missing chapters
@@ -293,7 +294,13 @@ the switch is on.
   release, both from GitHub and SHA-256 checked against the digest GitHub publishes. Only `.exe`/`.dll` files
   are unpacked. Without them, yt-dlp still works but only gets low-quality single-file formats.
 - `yt-dlp-ejs` (YouTube's challenge solver script, so nothing is fetched at run time) and `curl_cffi` (browser
-  impersonation) are in `requirements.txt`.
+  impersonation) are in `requirements.txt`. A newer yt-dlp rejects an older solver (most YouTube formats then go
+  missing), so `start.py` and the *Update yt-dlp* button always upgrade `yt-dlp-ejs` together with yt-dlp.
+- **Download progress:** behind a pipe, gallery-dl's usual output drops progress. Video tasks run with a custom
+  `output.mode` (`PROGRESS_OUTPUT` in `videotools.py`) that prints `[progress] 42% …` lines. `_pump_output`
+  (`logparse.py`) keeps one per whole percent in the log and saves the latest to `download_progress.json`, which
+  `GET /tasks/<slug>/run` returns as `download` for the *Downloading now* bar. Quick Download doesn't get it
+  (its log has no such filter).
 
 ## Reading tasks: series tools (`readingtools.py`)
 - **Preferred groups** add `--chapter-filter` with a Python expression on the chapter's `group` (a name or a

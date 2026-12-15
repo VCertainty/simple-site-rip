@@ -16,7 +16,7 @@ from typing import Optional
 
 from .common import (
     APP_NAME, DOWNLOADS_ROOT, IMAGE_EXTS, RECENT_ITEMS, VIDEO_EXTS, _ANSI_RE, _expand_root, _tail_lines, log,
-    read_text)
+    read_text, write_text)
 
 
 # ============================================================================
@@ -224,9 +224,8 @@ _DL_PROGRESS_RE = re.compile(r'^\[progress\] (\d+|-)% (.*)$')   # written by vid
 def _download_progress(task_folder: str) -> Optional[dict]:
     """{'pct', 'detail'} of the file downloading now (video tasks), or None when nothing is downloading."""
     try:
-        with open(os.path.join(task_folder, DOWNLOAD_PROGRESS_FILE), encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError):
+        return json.loads(read_text(os.path.join(task_folder, DOWNLOAD_PROGRESS_FILE)) or "null")
+    except ValueError:   # caught mid-write: show nothing this time
         return None
 
 
@@ -249,8 +248,7 @@ def _pump_output(stream, logf, events_path: str) -> None:
                 if pct == last_pct:
                     continue
                 last_pct = pct   # also catches the drop back to 0% when the audio part starts after the video
-                with open(progress_path, "w", encoding="utf-8") as pf:
-                    json.dump({"pct": pct, "detail": pm.group(2)}, pf)
+                write_text(progress_path, json.dumps({"pct": pct, "detail": pm.group(2)}))
             elif last_pct is not None:   # any other line: that file is done (or failed), so the bar goes away
                 last_pct = None
                 _remove_quietly(progress_path)

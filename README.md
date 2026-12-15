@@ -107,6 +107,7 @@ the address you open it with.
 - **Quick options** - the 5 options most people need (comic file, newest or oldest 25 chapters, zip, speed
   limit) are one click away under the command; more are under *Advanced options*.
 - **Live progress** - one line per link: what was saved, skipped or failed, with times, sizes and a progress donut.
+  Video downloads also show their percentage, both in the log and as a bar under the donut.
 - **Retry failed** - re-run only the links that had errors. **Stop** cleans up half-finished galleries.
 - **Run reports** - when each run started and finished, how many images, total size, speed, and every gallery.
 - **Videos and music** - single videos, whole playlists or channels from video sites, up to the quality you

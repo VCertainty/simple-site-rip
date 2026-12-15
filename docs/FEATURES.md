@@ -57,13 +57,16 @@ The **? Tips** switch in the top bar turns those tips on and off.
 ### Task tabs
 - **Details** - the run tracker: a headline (e.g. *All 294 downloads finished*), one line per link with ✓ / ✕ /
   spinner, *Saved 33 pages in 42s*, and **Details** for the file names, packed `.cbz`, skips, rate-limit waits,
-  errors and times. The **donut** shows Completed / In progress / Broken / Not started.
+  errors and times. The **donut** shows Completed / In progress / Broken / Not started. While a video task
+  downloads a file, a **Downloading now** bar under the donut shows its percentage, size and speed.
   **+ Add URLs to this task** adds links without editing the whole list (ones already there are skipped).
   Buttons: **Run**, **Stop**, **Pause** (blocks runs until unpaused), **Retry failed (N)**,
-  **Download Logs** (troubleshooting .zip), **Duplicate**, **Clear Logs**, and the danger zone
+  **Download Logs** (troubleshooting .zip), **Duplicate** (a copy with the same links and settings, including
+  its type and video options), **Clear Logs**, and the danger zone
   (**Delete Archive**, **Delete Cookies**, **Delete Task** - downloaded files are always kept, and a deleted task
   stays in the recycle bin for 30 days: Config → Backup & Restore → *Recently deleted*).
-- **Logs** - the live output of the current run (last 500 lines). *Pause refresh* freezes it for reading.
+- **Logs** - the live output of the current run (last 500 lines). *Pause refresh* freezes it for reading;
+  the **📋** button next to it copies the log text. Video tasks log one `[progress] 42% …` line per whole percent.
 - **Recent** - thumbnails of the latest files (switch on to show).
 - **Stats** - a report per run: started, finished, duration, URLs processed, galleries downloaded / already had /
   failed, images, total size, speed, rate-limit waits, errors, URL list name, mode, folder, command, and a
@@ -121,7 +124,8 @@ each gallery saved today (packed `.cbz`/`.zip`), and a table of every run with l
 
 ## Config page
 - **Config** - edit gallery-dl's settings (JSON) with syntax checking; **Load default config from GitHub**
-  (backs up your file first); **Tool versions** (update gallery-dl / yt-dlp); **Config updates** (adds new
+  (backs up your file first); **Tool versions** (update gallery-dl / yt-dlp; yt-dlp's YouTube challenge solver
+  is updated with it); **Config updates** (adds new
   options from gallery-dl's example config for sites you use).
 - **OAuth** - sign in to sites that use OAuth; **Import cookies from your browser** (Opera, Opera GX, Chrome,
   Edge, Brave, Firefox - shows which are ready, open/locked, or use encryption only the browser can read).

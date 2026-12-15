@@ -124,8 +124,10 @@ def online(host="pypi.org"):
 if UPDATE_TOOLS_ON_START:
     if online():
         log("Checking for gallery-dl / yt-dlp updates...")
+        # yt-dlp-ejs (YouTube's challenge solver) must move with yt-dlp: a newer yt-dlp rejects an older solver
+        # and most YouTube formats go missing. (Same rule as the Update button in routes_config.api_tools_update.)
         subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--upgrade", "--no-warn-script-location",
-                        "--timeout", "15", "gallery-dl", "yt-dlp"], timeout=180)
+                        "--timeout", "15", "gallery-dl", "yt-dlp", "yt-dlp-ejs"], timeout=180)
     else:
         log("Offline - using the installed gallery-dl / yt-dlp.")
 

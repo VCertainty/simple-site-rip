@@ -1,11 +1,12 @@
 # Changelog
 
-## Unreleased
+## 1.7.0
 - **Download progress for video tasks:** the log shows one `[progress] 42% …` line per whole percent (size and
   speed included), and the Details tab shows a *Downloading now* bar under the donut while a file downloads.
 - **Copy the log:** a copy button next to *Pause refresh* on the Logs tab (also works over plain http).
-- Fixed: *Update yt-dlp* now also updates its YouTube challenge solver (yt-dlp-ejs). A newer yt-dlp rejects
-  the older solver, so most YouTube formats went missing ("n challenge solving failed").
+- Fixed: yt-dlp's YouTube challenge solver (yt-dlp-ejs) is now updated together with yt-dlp, both at start-up
+  and by *Update yt-dlp*. A newer yt-dlp rejects the older solver, so most YouTube formats went missing
+  ("n challenge solving failed").
 - Fixed: *Duplicate* lost a task's type and settings: a copied video task ran as a plain gallery-dl task
   ("Unsupported URL"), and reading direction and the "move to" folder were dropped.
 
